@@ -1,22 +1,60 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { createAuthService } from './auth/service.ts';
+import { setupUrl } from './auth/setup-token.ts';
 import { loadConfig } from './config.ts';
 import { createDb } from './db/client.ts';
+import { runMigrations } from './db/migrate.ts';
+import { createLogger } from './logger.ts';
 
 /**
  * Admin CLI, run on the server:
  *   docker compose exec helm helm <command>
- * More commands (setup, reset-auth, tokens) arrive with the auth phase.
  */
+function open() {
+  const config = loadConfig();
+  const { db, sqlite } = createDb(config.dbPath);
+  runMigrations({
+    db,
+    sqlite,
+    backupsDir: config.backupsDir,
+    log: createLogger({ level: 'warn', pretty: false }),
+  });
+  return { config, db, sqlite, auth: createAuthService({ db, sqlite, config }) };
+}
+
+const args = process.argv.slice(3);
+
 const commands: Record<string, { help: string; run: () => void | Promise<void> }> = {
-  healthcheck: {
-    help: 'Exit 0 if the local server answers its health endpoint (used by Docker)',
-    async run() {
-      const config = loadConfig();
-      const res = await fetch(`http://127.0.0.1:${config.port}${config.basePath}/healthz`, {
-        signal: AbortSignal.timeout(3000),
-      });
-      if (!res.ok) throw new Error(`health endpoint returned ${res.status}`);
+  setup: {
+    help: 'Print a fresh one-time setup link (first run only)',
+    run() {
+      const { config, auth, sqlite } = open();
+      if (auth.isSetUp()) {
+        console.log('Helm is already set up. To start over, run: helm reset-auth --yes');
+      } else {
+        const url = setupUrl(config.publicUrl, config.basePath, auth.setupTokens.issue());
+        console.log(`Open this link within 1 hour to set up Helm:\n\n  ${url}\n`);
+      }
+      sqlite.close();
+    },
+  },
+  'reset-auth': {
+    help: 'Remove the password, authenticator, passkeys and sessions (keeps all data). Needs --yes',
+    run() {
+      if (!args.includes('--yes')) {
+        console.log(
+          'This signs out every device and removes your password, authenticator and passkeys.\n' +
+            'Your projects and tickets are kept. Re-run with --yes to continue.',
+        );
+        process.exitCode = 1;
+        return;
+      }
+      const { config, auth, sqlite } = open();
+      auth.resetAuth();
+      const url = setupUrl(config.publicUrl, config.basePath, auth.setupTokens.issue());
+      console.log(`Sign-in methods removed. Set up again within 1 hour:\n\n  ${url}\n`);
+      sqlite.close();
     },
   },
   backup: {
@@ -32,9 +70,19 @@ const commands: Record<string, { help: string; run: () => void | Promise<void> }
       console.log(`Backup written to ${file}`);
     },
   },
+  healthcheck: {
+    help: 'Exit 0 if the local server answers its health endpoint (used by Docker)',
+    async run() {
+      const config = loadConfig();
+      const res = await fetch(`http://127.0.0.1:${config.port}${config.basePath}/healthz`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (!res.ok) throw new Error(`health endpoint returned ${res.status}`);
+    },
+  },
 };
 
-const [name] = process.argv.slice(2);
+const name = process.argv[2];
 const command = name ? commands[name] : undefined;
 if (!command) {
   console.log('Usage: helm <command>\n\nCommands:');

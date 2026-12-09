@@ -1,6 +1,10 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/ibm-plex-sans';
 @import '@fontsource/ibm-plex-mono/400.css';
+@import 'tw-animate-css';
+
+/* shadcn components use `dark:`; drive it from Helm's data-theme, not the OS. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /*
  * Helm design tokens.
@@ -78,6 +82,30 @@
   --color-brass-wash: var(--brass-wash);
   --color-danger: var(--danger);
 
+  /* shadcn/ui vocabulary → Helm tokens, so generated components are Helm-styled by default. */
+  --color-background: var(--ink);
+  --color-foreground: var(--chart);
+  --color-card: var(--hull);
+  --color-card-foreground: var(--chart);
+  --color-popover: var(--deck);
+  --color-popover-foreground: var(--chart);
+  --color-primary: var(--brass);
+  --color-primary-foreground: var(--brass-ink);
+  --color-secondary: var(--deck);
+  --color-secondary-foreground: var(--chart);
+  --color-muted: var(--deck);
+  --color-muted-foreground: var(--fog);
+  --color-accent: var(--deck);
+  --color-accent-foreground: var(--chart);
+  --color-destructive: var(--danger);
+  --color-border: var(--rigging);
+  --color-input: var(--rigging-strong);
+  --color-ring: var(--brass);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+
   --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
 
@@ -90,6 +118,19 @@
   --text-2xl: 1.625rem;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-caret-blink: caret-blink 1.1s ease-out infinite;
+  @keyframes caret-blink {
+    0%,
+    70%,
+    100% {
+      opacity: 1;
+    }
+    20%,
+    50% {
+      opacity: 0;
+    }
+  }
 }
 
 @layer base {
@@ -108,10 +149,16 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+  *,
+  ::before,
+  ::after {
+    border-color: var(--rigging);
+  }
   ::selection {
     background: var(--brass-wash);
   }
-  :focus-visible {
+  /* shadcn components draw their own focus ring (data-slot); everything else gets this. */
+  :focus-visible:not([data-slot]) {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
     border-radius: 4px;

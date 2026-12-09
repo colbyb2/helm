@@ -5,8 +5,15 @@ import { fakeDist, silentLog, testConfig } from '../helpers.ts';
 
 function setup(publicUrl = 'https://admin.example.com/helm') {
   const config = testConfig({ HELM_PUBLIC_URL: publicUrl });
-  const { sqlite } = createDb(config.dbPath);
-  const app = createApp({ config, sqlite, log: silentLog, version: '1.2.3', distDir: fakeDist() });
+  const { db, sqlite } = createDb(config.dbPath);
+  const app = createApp({
+    config,
+    db,
+    sqlite,
+    log: silentLog,
+    version: '1.2.3',
+    distDir: fakeDist(),
+  });
   return (path: string) => app.request(`http://localhost${path}`);
 }
 
@@ -54,7 +61,8 @@ describe('HTTP app under /helm', () => {
   it('keeps server namespaces out of the SPA fallback', async () => {
     for (const path of ['/helm/api/nope', '/helm/mcp', '/helm/auth/x', '/helm/files/1']) {
       const res = await get(path);
-      expect(res.status).toBe(404);
+      // 404, or 401 for /api (which requires a session before routing) — never the SPA page.
+      expect([401, 404]).toContain(res.status);
       expect(res.headers.get('content-type')).toContain('application/json');
     }
   });

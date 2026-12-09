@@ -71,33 +71,33 @@ Helm is a single-user, self-hosted app. Every architectural choice is measured a
 
 ## 3. Tech Stack
 
-| Concern          | Choice                                                       | Notes                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Runtime          | **Node.js 24 LTS**                                           | Boring and reliable. The server runs `.ts` files directly via Node's built-in type stripping, so there's **no server build step** (erasable TS syntax only, explicit `.ts` imports). |
-| HTTP             | **Hono 4** (`@hono/node-server`)                             | Tiny, fast, good middleware, first-class Zod validation. (Hono 5 shipped 2026-12-08; revisit once it has settled.)                                                                   |
-| Database         | **SQLite** via **better-sqlite3**                            | Synchronous API = simple transactions, very fast. WAL mode.                                                                                                                          |
-| ORM / migrations | **Drizzle ORM** + drizzle-kit                                | Thin and SQL-shaped, with typed schemas. Migrations are generated SQL files applied on boot.                                                                                         |
-| Validation       | **Zod**                                                      | One schema per input, shared by API, MCP tool definitions, and UI forms.                                                                                                             |
-| MCP              | **@modelcontextprotocol/sdk** (official TS SDK)              | Streamable HTTP transport, stateless mode.                                                                                                                                           |
-| Passkeys         | **@simplewebauthn/server** + **/browser**                    | The de facto WebAuthn library.                                                                                                                                                       |
-| Passwords        | **@node-rs/argon2** (Argon2id)                               | Prebuilt native binaries, no compiler needed.                                                                                                                                        |
-| TOTP             | **otpauth**                                                  | RFC 6238.                                                                                                                                                                            |
-| Logging          | **pino**                                                     | JSON logs to stdout; Docker captures them.                                                                                                                                           |
-| Frontend         | **React 19 + Vite**                                          | SPA, code-split.                                                                                                                                                                     |
-| Routing          | **TanStack Router**                                          | Type-safe routes, search-param state (filters in URL), built-in preloading.                                                                                                          |
-| Server state     | **TanStack Query**                                           | Cache, optimistic mutations, focus refetch.                                                                                                                                          |
-| Styling          | **Tailwind CSS v4** + CSS variables for theme tokens         | Dark-first tokens with a light override (see §6.7).                                                                                                                                  |
-| Fonts            | **IBM Plex Sans** (variable) + **IBM Plex Mono** (code only) | Self-hosted via Fontsource, as the CSP forbids third-party fonts.                                                                                                                    |
-| Icons            | **lucide-react**                                             | Tree-shaken.                                                                                                                                                                         |
-| UI primitives    | **Radix UI** (via shadcn/ui-style local components)          | Accessible menus, popovers, and dialogs that we own and restyle.                                                                                                                     |
-| Command palette  | **cmdk**                                                     |                                                                                                                                                                                      |
-| Drag & drop      | **dnd-kit**                                                  | Board columns + list reordering.                                                                                                                                                     |
-| Editor           | **Tiptap v3** + `@tiptap/markdown`                           | Block-style editing with Markdown in and out (see §6.5 risk note).                                                                                                                   |
-| Ordering         | **fractional-indexing**                                      | Reorder by writing one row.                                                                                                                                                          |
-| IDs              | **UUIDv7** (internal) + human ticket keys                    | Time-sortable, so they index well.                                                                                                                                                   |
-| Tests            | **Vitest** (unit/integration), **Playwright** (a few E2E)    |                                                                                                                                                                                      |
-| Package manager  | **pnpm 10**                                                  | `minimumReleaseAge: 14 days` blocks freshly published (possibly compromised) versions.                                                                                               |
-| Packaging        | Multi-stage **Dockerfile**, `docker-compose.yml`             | Published image: `ghcr.io/colbyb2/helm` (multi-arch amd64/arm64, on version tags).                                                                                                   |
+| Concern          | Choice                                                            | Notes                                                                                                                                                                                |
+| ---------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runtime          | **Node.js 24 LTS**                                                | Boring and reliable. The server runs `.ts` files directly via Node's built-in type stripping, so there's **no server build step** (erasable TS syntax only, explicit `.ts` imports). |
+| HTTP             | **Hono 4** (`@hono/node-server`)                                  | Tiny, fast, good middleware, first-class Zod validation. (Hono 5 shipped 2026-12-08; revisit once it has settled.)                                                                   |
+| Database         | **SQLite** via **better-sqlite3**                                 | Synchronous API = simple transactions, very fast. WAL mode.                                                                                                                          |
+| ORM / migrations | **Drizzle ORM** + drizzle-kit                                     | Thin and SQL-shaped, with typed schemas. Migrations are generated SQL files applied on boot.                                                                                         |
+| Validation       | **Zod**                                                           | One schema per input, shared by API, MCP tool definitions, and UI forms.                                                                                                             |
+| MCP              | **@modelcontextprotocol/sdk** (official TS SDK)                   | Streamable HTTP transport, stateless mode.                                                                                                                                           |
+| Passkeys         | **@simplewebauthn/server** + **/browser**                         | The de facto WebAuthn library.                                                                                                                                                       |
+| Passwords        | **@node-rs/argon2** (Argon2id)                                    | Prebuilt native binaries, no compiler needed.                                                                                                                                        |
+| TOTP             | **otpauth**                                                       | RFC 6238.                                                                                                                                                                            |
+| Logging          | **pino**                                                          | JSON logs to stdout; Docker captures them.                                                                                                                                           |
+| Frontend         | **React 19 + Vite**                                               | SPA, code-split.                                                                                                                                                                     |
+| Routing          | **TanStack Router**                                               | Type-safe routes, search-param state (filters in URL), built-in preloading.                                                                                                          |
+| Server state     | **TanStack Query**                                                | Cache, optimistic mutations, focus refetch.                                                                                                                                          |
+| Styling          | **Tailwind CSS v4** + CSS variables for theme tokens              | Dark-first tokens with a light override (see §6.7).                                                                                                                                  |
+| Fonts            | **IBM Plex Sans** (variable) + **IBM Plex Mono** (code only)      | Self-hosted via Fontsource, as the CSP forbids third-party fonts.                                                                                                                    |
+| Icons            | **lucide-react**                                                  | Tree-shaken.                                                                                                                                                                         |
+| UI primitives    | **shadcn/ui** (Radix + `cn`), copied into `src/web/components/ui` | We own the source. shadcn's theme variables are mapped onto Helm tokens in `styles.css`, and controls are tightened to 32px. `dark:` follows `data-theme`, not the OS.               |
+| Command palette  | **cmdk**                                                          |                                                                                                                                                                                      |
+| Drag & drop      | **dnd-kit**                                                       | Board columns + list reordering.                                                                                                                                                     |
+| Editor           | **Tiptap v3** + `@tiptap/markdown`                                | Block-style editing with Markdown in and out (see §6.5 risk note).                                                                                                                   |
+| Ordering         | **fractional-indexing**                                           | Reorder by writing one row.                                                                                                                                                          |
+| IDs              | **UUIDv7** (internal) + human ticket keys                         | Time-sortable, so they index well.                                                                                                                                                   |
+| Tests            | **Vitest** (unit/integration), **Playwright** (a few E2E)         |                                                                                                                                                                                      |
+| Package manager  | **pnpm 10**                                                       | `minimumReleaseAge: 14 days` blocks freshly published (possibly compromised) versions.                                                                                               |
+| Packaging        | Multi-stage **Dockerfile**, `docker-compose.yml`                  | Published image: `ghcr.io/colbyb2/helm` (multi-arch amd64/arm64, on version tags).                                                                                                   |
 
 Exact versions are pinned in `pnpm-lock.yaml`. **Convention:** `dependencies` holds only server runtime packages; everything bundled into the web UI is a `devDependency`, which keeps the production image lean.
 
@@ -285,13 +285,13 @@ Single-user data is small, so we load generously and filter locally:
 
 ### 7.1 First run
 
-1. If no `owner` row exists, Helm logs a one-time setup URL: `https://…/helm/auth/setup?token=<random>` (valid 1 hour, regenerated on each restart until setup completes). `helm setup` prints a fresh one.
+1. If no `owner` row exists, Helm logs a one-time setup URL: `https://…/helm/setup#t=<random>` (valid 1 hour, regenerated on each restart until setup completes). The token is in the URL **fragment**, so it never reaches proxies or access logs. Only its hash is stored, in `<data>/setup-token.json`, so `helm setup` (CLI) can issue one too.
 2. Setup: choose a password → enroll TOTP (QR code) → _optionally_ register a passkey → recovery codes are shown once.
 3. The setup routes are then permanently disabled.
 
 ### 7.2 Login
 
-- **Passkey:** the login page offers conditional UI (passkey autofill) plus a "Sign in with passkey" button. Verified with `@simplewebauthn/server`; the RP ID is derived from `HELM_PUBLIC_URL` (e.g. `admin.colbybrown.net`).
+- **Passkey:** a "Sign in with passkey" button using discoverable credentials (no username), so the browser lists the owner's passkeys. Verified with `@simplewebauthn/server`; the RP ID is derived from `HELM_PUBLIC_URL` (e.g. `admin.colbybrown.net`). Challenges travel in a short-lived HMAC-signed, `SameSite=Strict` cookie bound to their purpose (login / register / reauth), so there's no server-side challenge store. _(Autofill-style "conditional UI" is deferred: it needs a username field, which a single-user app doesn't have.)_
 - **Password + TOTP:** an Argon2id verify, then a 6-digit code (±1 step window, replay of the last used step rejected).
 - **Recovery code** replaces TOTP or a passkey, is consumed on use, and the UI nudges you to generate new codes.
 - **Rate limiting:** in-memory per-IP limiter with exponential backoff (5 failures → 1 min, doubling, capped at 1 hour).
@@ -302,7 +302,7 @@ Single-user data is small, so we load generously and filter locally:
 - Cookie: `helm_session`, `HttpOnly; Secure; SameSite=Lax; Path=<HELM_COOKIE_PATH>`, with no `Domain` attribute (host-only).
   - `HELM_COOKIE_PATH` defaults to the base path (`/helm`). Colby sets it to `/` so the login covers sibling apps.
 - **Sliding 30-day expiry:** `last_seen_at`/`expires_at` are updated at most once per hour per session, so we don't write on every request.
-- **Step-up:** sensitive routes require `reauth_at` within the last 10 minutes and otherwise return `401 {reauth: true}`. The UI then shows a passkey/TOTP prompt and retries.
+- **Step-up:** sensitive routes require `reauth_at` within the last 10 minutes and otherwise return `403 {error: "reauth_required"}`. The UI's `useReauth()` wrapper catches that, shows a passkey or password + code prompt, and retries the action.
 - **CSRF:** `SameSite=Lax`, plus every non-GET `/api` request must carry a same-origin `Origin` header. No tokens to manage.
 
 ### 7.4 API tokens (agents)
@@ -532,22 +532,22 @@ Focused where bugs would hurt:
 - **MCP:** an in-process SDK `Client` against the server, testing every tool's happy path plus the key error messages agents rely on.
 - **Auth:** session sliding, step-up, CSRF/Origin, rate limits, the token scope matrix, forward_auth redirects.
 - **Editor:** golden-file Markdown round-trip tests (§6.5).
-- **E2E (Playwright, a handful):** setup → login → create project → quick-create ticket → drag on board → comment → attachment upload.
+- **E2E (Playwright, a handful):** runs the real built app at `/helm` with a throwaway data dir. Auth is covered today: CLI setup link → password → TOTP → recovery codes → passkey (Chromium **virtual authenticator** via CDP) → passkey sign-in → password + recovery code → used code rejected → signed-out redirect. Later: create project → quick-create ticket → drag on board → comment → attachment upload.
 - CI: GitHub Actions running typecheck, lint, tests, and the Docker build; tagged releases publish the image to GHCR.
 
 ---
 
 ## 17. Build Plan
 
-| Phase                   | Scope                                                                                                           | Exit criteria                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| **0. Foundations** ✅   | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)   |
-| **1. Auth**             | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in                   |
-| **2. Core domain**      | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                           |
-| **3. UI**               | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                           |
-| **4. MCP + tokens**     | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end |
-| **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                             |
-| **v1.1**                | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                 |
+| Phase                   | Scope                                                                                                           | Exit criteria                                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **0. Foundations** ✅   | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)                           |
+| **1. Auth** ✅          | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending) |
+| **2. Core domain**      | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
+| **3. UI**               | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
+| **4. MCP + tokens**     | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
+| **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                                                     |
+| **v1.1**                | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                                         |
 
 ---
 

@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
-import { HelmMark } from '../components/HelmMark.tsx';
-import { PageHeader } from '../components/PageHeader.tsx';
+import { HelmMark } from '@/components/HelmMark';
+import { PageHeader } from '@/components/PageHeader';
 
-export const Route = createFileRoute('/')({
+export const Route = createFileRoute('/_app/')({
   component: FocusPage,
 });
 

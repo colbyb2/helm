@@ -10,3 +10,6 @@ data/
 .DS_Store
 coverage/
 src/web/routeTree.gen.ts
+.e2e-data/
+test-results/
+playwright-report/

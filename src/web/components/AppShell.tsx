@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Activity, Crosshair, Menu, Search, Settings, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { HelmMark } from './HelmMark.tsx';
 
 const NAV = [
@@ -14,6 +15,23 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   // Close the mobile drawer after navigating.
   useEffect(() => setDrawerOpen(false), [pathname]);
+
+  // After signing in with a recovery code, say how many are left.
+  useEffect(() => {
+    let left: string | null = null;
+    try {
+      left = sessionStorage.getItem('helm:recovery-used');
+      sessionStorage.removeItem('helm:recovery-used');
+    } catch {
+      return;
+    }
+    if (left !== null) {
+      toast.warning(`You signed in with a recovery code. ${left} left.`, {
+        description: 'Generate a new set in Settings if you’re running low.',
+        duration: 10_000,
+      });
+    }
+  }, []);
 
   return (
     <div className="flex h-full">

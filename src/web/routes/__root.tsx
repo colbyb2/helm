@@ -1,12 +1,14 @@
 import { Link, Outlet, createRootRouteWithContext } from '@tanstack/react-router';
 import type { QueryClient } from '@tanstack/react-query';
-import { AppShell } from '../components/AppShell.tsx';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
-    <AppShell>
+    <TooltipProvider delayDuration={400}>
       <Outlet />
-    </AppShell>
+      <Toaster />
+    </TooltipProvider>
   ),
   notFoundComponent: () => (
     <div className="mx-auto max-w-md px-6 py-24">

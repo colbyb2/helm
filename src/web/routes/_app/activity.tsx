@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { PageHeader } from '../components/PageHeader.tsx';
+import { PageHeader } from '@/components/PageHeader';
 
-export const Route = createFileRoute('/activity')({
+export const Route = createFileRoute('/_app/activity')({
   component: ActivityPage,
 });
 

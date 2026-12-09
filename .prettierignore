@@ -3,3 +3,5 @@ dist
 data
 src/server/db/migrations
 src/web/routeTree.gen.ts
+.e2e-data
+test-results

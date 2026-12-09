@@ -21,7 +21,18 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+
+    // Web-only alias (shadcn convention). The server must keep relative .ts imports,
+    // because Node's type stripping does not resolve path aliases.
+    "paths": { "@/*": ["./src/web/*"] }
   },
-  "include": ["src", "tests", "vite.config.ts", "vitest.config.ts", "drizzle.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "drizzle.config.ts",
+    "playwright.config.ts"
+  ]
 }

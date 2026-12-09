@@ -4,7 +4,9 @@ import { serve } from '@hono/node-server';
 import { loadConfig } from './config.ts';
 import { createDb } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
+import { setupUrl } from './auth/setup-token.ts';
 import { createApp } from './http/app.ts';
+import { startJobs } from './jobs.ts';
 import { createLogger } from './logger.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
@@ -19,7 +21,16 @@ function main() {
   const { db, sqlite } = createDb(config.dbPath);
   runMigrations({ db, sqlite, backupsDir: config.backupsDir, log });
 
-  const app = createApp({ config, sqlite, log, version, distDir: join(ROOT, 'dist/web') });
+  const app = createApp({ config, db, sqlite, log, version, distDir: join(ROOT, 'dist/web') });
+  const stopJobs = startJobs({ auth: app.auth, limiter: app.kit.limiter, log });
+
+  if (!app.auth.isSetUp()) {
+    const url = setupUrl(config.publicUrl, config.basePath, app.auth.setupTokens.issue());
+    log.warn(
+      { setupUrl: url },
+      'Helm is not set up yet. Open the setup link within 1 hour (run `helm setup` for a new one)',
+    );
+  }
 
   const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
     log.info(
@@ -33,6 +44,7 @@ function main() {
     if (shuttingDown) return;
     shuttingDown = true;
     log.info({ signal }, 'shutting down');
+    stopJobs();
     const force = setTimeout(() => {
       log.warn('forcing shutdown after timeout');
       sqlite.close();

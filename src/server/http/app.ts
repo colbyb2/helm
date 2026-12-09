@@ -1,17 +1,33 @@
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { AuthError, createAuthService, type AuthService } from '../auth/service.ts';
 import type { Config } from '../config.ts';
-import type { Sqlite } from '../db/client.ts';
+import type { Db, Sqlite } from '../db/client.ts';
 import type { Logger } from '../logger.ts';
+import { securityRoutes } from './api/security.ts';
+import { createAuthKit } from './auth.ts';
+import { HttpError, clientIp, type AppEnv } from './context.ts';
 import { createSpaHandler } from './static.ts';
 
 export interface AppDeps {
   config: Config;
+  db: Db;
   sqlite: Sqlite;
   log: Logger;
   version: string;
   distDir: string;
+  auth?: AuthService;
 }
+
+const SERVER_NAMESPACES = ['/api', '/auth', '/mcp', '/files', '/events'];
+
+const AUTH_ERROR_STATUS = {
+  invalid_credentials: 401,
+  passkey_failed: 401,
+  invalid_setup_token: 403,
+  already_set_up: 409,
+  weak_password: 400,
+} as const;
 
 /**
  * Builds the HTTP app. Everything is mounted under the configured base path
@@ -19,12 +35,14 @@ export interface AppDeps {
  * redirects, cookies, and absolute URLs correct.
  */
 export function createApp(deps: AppDeps) {
-  const { config, sqlite, log, version, distDir } = deps;
+  const { config, db, sqlite, log, version, distDir } = deps;
   const base = config.basePath; // "" or "/helm"
+  const auth = deps.auth ?? createAuthService({ db, sqlite, config });
+  const kit = createAuthKit({ auth, config, log });
   const spa = createSpaHandler({ distDir, basePath: base, version });
   if (!spa.hasBuild) log.warn({ distDir }, 'web build not found; UI routes will return 503');
 
-  const helm = new Hono();
+  const helm = new Hono<AppEnv>();
 
   helm.use(
     '*',
@@ -48,15 +66,41 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
+  helm.use('*', async (c, next) => {
+    c.set('ip', clientIp(c, config.trustedProxies));
+    c.set('session', null);
+    await next();
+  });
+
   helm.get('/healthz', (c) => {
     sqlite.prepare('SELECT 1').get();
     return c.json({ ok: true, version });
   });
 
+  for (const ns of SERVER_NAMESPACES.filter((n) => n !== '/mcp')) {
+    helm.use(`${ns}/*`, async (c, next) => {
+      // CSRF: browsers always send Origin on state-changing requests. A
+      // mismatched Origin means another site is trying to act as the user.
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) {
+        const origin = c.req.header('origin');
+        if (origin && origin !== config.origin)
+          throw new HttpError(403, 'bad_origin', 'Request blocked: cross-site request.');
+      }
+      c.header('Cache-Control', 'no-store');
+      await next();
+    });
+    helm.use(`${ns}/*`, kit.loadSession);
+  }
+
+  helm.route('/auth', kit.routes);
+
+  helm.use('/api/*', kit.requireSession);
+  helm.route('/api/security', securityRoutes({ auth, requireReauth: kit.requireReauth }));
+
   // Reserved server namespaces: never fall through to the SPA.
-  for (const ns of ['/api', '/auth', '/mcp', '/files', '/events']) {
-    helm.all(`${ns}/*`, (c) => c.json({ error: 'not_found' }, 404));
-    helm.all(ns, (c) => c.json({ error: 'not_found' }, 404));
+  for (const ns of SERVER_NAMESPACES) {
+    helm.all(`${ns}/*`, (c) => c.json({ error: 'not_found', message: 'Not found.' }, 404));
+    helm.all(ns, (c) => c.json({ error: 'not_found', message: 'Not found.' }, 404));
   }
 
   helm.get('/*', (c) => {
@@ -64,7 +108,7 @@ export function createApp(deps: AppDeps) {
     return spa.handle(c, rel);
   });
 
-  const app = new Hono();
+  const app = new Hono<AppEnv>();
   if (base) {
     // "/helm" → "/helm/" so relative asset URLs resolve against the base.
     app.get(base, (c) => c.redirect(`${base}/`, 308));
@@ -74,9 +118,13 @@ export function createApp(deps: AppDeps) {
   }
 
   app.onError((err, c) => {
+    if (err instanceof HttpError)
+      return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
+    if (err instanceof AuthError)
+      return c.json({ error: err.code, message: err.message }, AUTH_ERROR_STATUS[err.code]);
     log.error({ err, path: c.req.path }, 'unhandled error');
-    return c.json({ error: 'internal_error' }, 500);
+    return c.json({ error: 'internal_error', message: 'Something went wrong on the server.' }, 500);
   });
 
-  return app;
+  return Object.assign(app, { auth, kit });
 }
