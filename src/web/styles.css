@@ -1,0 +1,127 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/ibm-plex-sans';
+@import '@fontsource/ibm-plex-mono/400.css';
+
+/*
+ * Helm design tokens.
+ * Cool harbor-graphite surfaces; brass is the only warm color and is
+ * reserved for "where you are" and primary actions. Components never use
+ * raw colors, only these tokens, so the light theme is a token swap.
+ */
+:root,
+[data-theme='dark'] {
+  --ink: #0f1318; /* app background */
+  --hull: #161b22; /* sidebar, panels */
+  --deck: #1d242d; /* raised: hover rows, inputs, menus */
+  --rigging: #2a323d; /* borders, dividers */
+  --rigging-strong: #3a4452;
+  --chart: #e4e8ee; /* primary text */
+  --fog: #8a94a3; /* secondary text */
+  --mist: #5d6776; /* tertiary text, placeholders */
+  --brass: #d9a441;
+  --brass-strong: #e8b75a;
+  --brass-ink: #1a1306; /* text on brass */
+  --brass-wash: rgb(217 164 65 / 0.12);
+
+  --status-backlog: #6b7584;
+  --status-todo: #aab3c0;
+  --status-progress: #d9a441;
+  --status-review: #8aa4f0;
+  --status-done: #5fb98a;
+  --status-canceled: #5d6776;
+
+  --danger: #e5675f;
+  --focus-ring: rgb(217 164 65 / 0.55);
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.55), 0 0 0 1px var(--rigging);
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  --ink: #f6f7f9;
+  --hull: #eef0f3;
+  --deck: #ffffff;
+  --rigging: #dde1e7;
+  --rigging-strong: #c7cdd6;
+  --chart: #161b22;
+  --fog: #5b6574;
+  --mist: #8c95a3;
+  --brass: #a8761c;
+  --brass-strong: #946716;
+  --brass-ink: #ffffff;
+  --brass-wash: rgb(168 118 28 / 0.1);
+
+  --status-backlog: #8c95a3;
+  --status-todo: #5b6574;
+  --status-progress: #a8761c;
+  --status-review: #4766c4;
+  --status-done: #2f8a5c;
+  --status-canceled: #a3aab5;
+
+  --danger: #c8443c;
+  --focus-ring: rgb(168 118 28 / 0.45);
+  --shadow-pop: 0 12px 32px -10px rgb(22 27 34 / 0.18), 0 0 0 1px var(--rigging);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-hull: var(--hull);
+  --color-deck: var(--deck);
+  --color-rigging: var(--rigging);
+  --color-rigging-strong: var(--rigging-strong);
+  --color-chart: var(--chart);
+  --color-fog: var(--fog);
+  --color-mist: var(--mist);
+  --color-brass: var(--brass);
+  --color-brass-strong: var(--brass-strong);
+  --color-brass-ink: var(--brass-ink);
+  --color-brass-wash: var(--brass-wash);
+  --color-danger: var(--danger);
+
+  --font-sans: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+
+  /* Dense UI scale: 13 / 14 base, modest steps. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.625rem;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    background: var(--ink);
+    color: var(--chart);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.5;
+    font-feature-settings: 'tnum' 1; /* aligned numbers in ticket keys and dates */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  ::selection {
+    background: var(--brass-wash);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,5 @@
+pnpm-lock.yaml
+dist
+data
+src/server/db/migrations
+src/web/routeTree.gen.ts

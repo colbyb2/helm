@@ -1,0 +1,24 @@
+# Example Caddy config for Helm served under a path prefix.
+# Caddy handles HTTPS; Helm listens on 127.0.0.1:3100.
+# Do not strip the /helm prefix: Helm knows its base path from HELM_PUBLIC_URL.
+
+admin.example.com {
+	encode zstd gzip
+
+	# Helm: handles its own auth (browser sessions + agent API tokens).
+	handle /helm* {
+		reverse_proxy 127.0.0.1:3100
+	}
+
+	# Optional: protect another app on the same host with Helm's login.
+	# Requires HELM_COOKIE_PATH=/ so the session cookie reaches this path.
+	# (Available once the auth phase ships.)
+	#
+	# handle /otherapp* {
+	# 	forward_auth 127.0.0.1:3100 {
+	# 		uri /helm/auth/verify
+	# 		copy_headers X-Helm-User
+	# 	}
+	# 	reverse_proxy 127.0.0.1:4000
+	# }
+}
