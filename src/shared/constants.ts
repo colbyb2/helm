@@ -56,3 +56,36 @@ export const TICKET_KEY_PATTERN = /^([A-Z][A-Z0-9]{1,4})-(\d+)$/;
 
 export const TRASH_RETENTION_DAYS = 30;
 export const CLAIM_EXPIRY_HOURS = 24;
+
+/** Preset colors for projects and epics. The UI maps each to a theme-aware token. */
+export const COLORS = [
+  'slate',
+  'blue',
+  'indigo',
+  'violet',
+  'pink',
+  'red',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+] as const;
+export type Color = (typeof COLORS)[number];
+
+/** Suggests a project key from its name: "Website Redesign" → "WR", "Infra" → "INF". */
+export function suggestProjectKey(name: string): string {
+  const words = name
+    .normalize('NFKD')
+    .replace(/[^A-Za-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const raw =
+    words.length >= 2
+      ? words
+          .slice(0, 4)
+          .map((w) => w[0])
+          .join('')
+      : (words[0] ?? '').slice(0, 3);
+  const key = raw.toUpperCase().replace(/^[0-9]+/, '');
+  return key.length >= 2 ? key : (key + 'PRJ').slice(0, 3);
+}

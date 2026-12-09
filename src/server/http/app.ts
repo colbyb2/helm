@@ -4,6 +4,8 @@ import { AuthError, createAuthService, type AuthService } from '../auth/service.
 import type { Config } from '../config.ts';
 import type { Db, Sqlite } from '../db/client.ts';
 import type { Logger } from '../logger.ts';
+import { CoreError } from '../core/index.ts';
+import { domainRoutes } from './api/domain.ts';
 import { securityRoutes } from './api/security.ts';
 import { createAuthKit } from './auth.ts';
 import { HttpError, clientIp, type AppEnv } from './context.ts';
@@ -27,6 +29,13 @@ const AUTH_ERROR_STATUS = {
   invalid_setup_token: 403,
   already_set_up: 409,
   weak_password: 400,
+} as const;
+
+const CORE_ERROR_STATUS = {
+  not_found: 404,
+  validation: 400,
+  conflict: 409,
+  forbidden: 403,
 } as const;
 
 /**
@@ -96,6 +105,7 @@ export function createApp(deps: AppDeps) {
 
   helm.use('/api/*', kit.requireSession);
   helm.route('/api/security', securityRoutes({ auth, requireReauth: kit.requireReauth }));
+  helm.route('/api', domainRoutes({ db, sqlite, requireReauth: kit.requireReauth }));
 
   // Reserved server namespaces: never fall through to the SPA.
   for (const ns of SERVER_NAMESPACES) {
@@ -122,6 +132,11 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: err.code, message: err.message, ...err.extra }, err.status);
     if (err instanceof AuthError)
       return c.json({ error: err.code, message: err.message }, AUTH_ERROR_STATUS[err.code]);
+    if (err instanceof CoreError)
+      return c.json(
+        { error: err.kind, message: err.message, hints: err.hints },
+        CORE_ERROR_STATUS[err.kind],
+      );
     log.error({ err, path: c.req.path }, 'unhandled error');
     return c.json({ error: 'internal_error', message: 'Something went wrong on the server.' }, 500);
   });

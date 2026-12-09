@@ -1,6 +1,6 @@
 # Helm — Technical Specification
 
-**Status:** v0.2 (Phase 0 complete) · **Last updated:** 2026-12-09 · **Companion to:** [PRD.md](./PRD.md)
+**Status:** v0.2 (Phases 0–2 complete) · **Last updated:** 2026-12-09 · **Companion to:** [PRD.md](./PRD.md)
 **License:** MIT · **Repo:** GitHub (CI on Actions, images on GHCR)
 
 ---
@@ -409,23 +409,27 @@ export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): T
 JSON over HTTP, session-authenticated, under `<base>/api`. It's internal to the UI (not a public, versioned API), but stable enough to be useful.
 
 ```
-GET    /api/bootstrap
-GET    /api/focus
-GET    /api/search?q=
-GET    /api/projects/:key/tickets          # list-field index, ETag
-POST   /api/projects        PATCH /api/projects/:key
-POST   /api/projects/:key/epics            PATCH /api/epics/:id
-POST   /api/tickets         GET|PATCH|DELETE /api/tickets/:key
-POST   /api/tickets/:key/move              # cross-project
+GET    /api/bootstrap                      # projects (incl. archived), epics, actor names
+GET    /api/focus?today=YYYY-MM-DD         # client sends its local date for due/overdue
+GET    /api/search?q=                      # Cmd+K: exact key first, then FTS
+GET    /api/projects/:key/tickets          # board/list index, weak ETag → 304
+POST   /api/projects        PATCH /api/projects/:key       DELETE /api/projects/:key (step-up, confirmKey)
+POST   /api/projects/:key/epics            PATCH|DELETE /api/epics/:id
+POST   /api/projects/:key/tickets          GET|PATCH|DELETE /api/tickets/:key
+POST   /api/tickets/query                  # TicketFilter body (cross-project list view)
+POST   /api/tickets/bulk                   # bulk status/priority/epic, all-or-nothing
+POST   /api/tickets/:key/move              # cross-project; old key stays as an alias
+POST   /api/tickets/:key/restore
 POST   /api/tickets/:key/comments          PATCH|DELETE /api/comments/:id
-POST   /api/tickets/:key/attachments       # multipart, streamed to disk
+POST   /api/tickets/:key/attachments       # multipart, streamed to disk (Phase 3)
 POST   /api/tickets/:key/relations         DELETE /api/relations/:id
 POST   /api/tickets/:key/links             DELETE /api/links/:id
-POST   /api/tickets/bulk                   # bulk status/priority/epic
-GET    /api/activity?actor=&project=&cursor=
-GET    /api/trash         POST /api/trash/:id/restore     DELETE /api/trash (step-up)
-/api/settings/tokens | sessions | passkeys | recovery-codes | totp
+GET    /api/activity?ticket=&project=&agentsOnly=&cursor=
+GET    /api/trash         POST /api/trash/:kind/:id/restore     DELETE /api/trash (step-up)
+/api/security (passkeys, sessions, recovery codes, password)    /api/tokens (Phase 4)
 ```
+
+Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and `forbidden` 403, with the body `{ error, message, hints[] }`. Domain events are emitted only after the outer transaction commits; nothing listens yet, and SSE in v1.1 will subscribe to them.
 
 ---
 
@@ -543,7 +547,7 @@ Focused where bugs would hurt:
 | ----------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | **0. Foundations** ✅   | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)                           |
 | **1. Auth** ✅          | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending) |
-| **2. Core domain**      | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
+| **2. Core domain** ✅   | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
 | **3. UI**               | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
 | **4. MCP + tokens**     | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
 | **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                                                     |

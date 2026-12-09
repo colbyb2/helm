@@ -30,6 +30,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
+    "fractional-indexing": "^4.0.0",
     "hono": "^4.13.22",
     "otpauth": "^9.6.0",
     "pino": "^10.4.0",
