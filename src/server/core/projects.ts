@@ -168,7 +168,7 @@ export function updateProject(ctx: Ctx, key: string, input: UpdateProjectInput):
 
 /** Permanently deletes a project and everything in it. The key must be typed to confirm. */
 export function deleteProject(ctx: Ctx, key: string, confirmKey: string) {
-  ctx.require('delete');
+  ctx.requireOwner('permanently delete projects');
   return ctx.tx(() => {
     const row = projectRowByKey(ctx, key);
     if (confirmKey.trim().toUpperCase() !== row.key)

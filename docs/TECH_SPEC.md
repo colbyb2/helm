@@ -410,6 +410,36 @@ export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): T
   }
   ```
 
+### 9.1 Implementation notes (Phase 4)
+
+- **Per-request server.** Each POST builds a fresh `McpServer` bound to the caller's `Ctx` and answers with plain JSON (`enableJsonResponse`), using the SDK's web-standard transport mounted directly in Hono. `GET`/`DELETE /mcp` return 405, since there are no sessions or server-initiated streams.
+- **Auth and limits.** Bad or missing tokens get `401` with `WWW-Authenticate: Bearer`. Each token has an in-memory token bucket (`HELM_TOKEN_RATE_LIMIT`/min), and going over it returns `429` with `Retry-After`. `last_used_at`/`last_used_ip` are written at most once a minute, or whenever the IP changes.
+- **31 tools**, with camelCase parameters matching the shared schemas:
+  - **Read:** `list_projects`, `get_project`, `search_tickets`, `get_ticket`, `get_focus`, `summarize`, `list_epics`, `list_comments`.
+  - **Projects and epics:** `create_project`, `update_project`, `archive_project`, `create_epic`, `update_epic`.
+  - **Tickets:** `create_ticket`, `create_tickets` (≤ 50 in one call, all or nothing, kept in the given order), `update_ticket`, `move_ticket`, `delete_ticket`, `restore_ticket`.
+  - **Relations, links and comments:** `add_relation`, `remove_relation` (by the other ticket's key), `add_link`, `remove_link` (by URL or id), `add_comment`, `update_comment`.
+  - **Work loop:** `start_work`, `post_progress`, `complete_work`, `release_work`.
+  - **Attachments:** `list_attachments`, `upload_attachment`, `get_attachment`.
+
+  Also a `helm://ticket/{key}` resource, a `work_on_ticket` prompt, and server `instructions` that explain keys, statuses and the work loop.
+
+- **Results:** compact Markdown text (ticket lines like `WEB-12 · In Progress · High · "Title" · epic "Auth" · claimed by Claude Code`), plus the same data as `structuredContent`. Core errors become tool errors (`isError`) whose text is the message plus its hints, so agents can correct themselves.
+- **Epics by name.** Anywhere an epic is accepted, its exact title (case-insensitive) works as well as its id.
+- **Owner-only actions:** managing tokens, permanently deleting projects, and emptying the trash (`ctx.requireOwner`). No token can do these, whatever its scope.
+- **Claims:**
+  - `start_work` is idempotent for the agent that holds the claim.
+  - Closing a ticket (Done or Canceled) clears any claim.
+  - Revoking a token releases its claims.
+  - The 15-minute expiry job compares `claimed_at` with the claiming token's latest activity on that ticket.
+  - A released claim keeps the ticket's status. A release by the agent moves the ticket to Todo by default.
+- **URL uploads:**
+  - HTTPS only, with at most 3 redirects and a 30 s timeout.
+  - Every resolved address is checked at connect time through a custom DNS `lookup`. IP-literal hosts are checked directly. Loopback, private, link-local, CGNAT, documentation and multicast ranges (v4, v6 and v4-mapped) are refused.
+  - Bodies stream through the same size-capped upload path as the UI.
+- **Signed links:** `GET /files/:id?exp=&sig=`, where `sig` is an HMAC of the id and expiry. They're valid for 15 minutes and are accepted in place of a session. A bad or expired signature gets `403`.
+- **Verified end to end:** a real Claude Code session was given only Helm's tools and a vague request. It planned an epic into 6 chained tickets, claimed the unblocked one, posted progress, attached its deliverable and completed the ticket to In Review. Every write was attributed to the token.
+
 ---
 
 ## 10. HTTP API (UI-facing)
@@ -435,7 +465,8 @@ POST   /api/tickets/:key/relations         DELETE /api/relations/:id
 POST   /api/tickets/:key/links             DELETE /api/links/:id
 GET    /api/activity?ticket=&project=&agentsOnly=&actor=&cursor=
 GET    /api/trash         POST /api/trash/:kind/:id/restore     DELETE /api/trash (step-up)
-/api/security (passkeys, sessions, recovery codes, password)    /api/tokens (Phase 4)
+/api/security (passkeys, sessions, recovery codes, password)
+GET    /api/tokens        POST /api/tokens (step-up)        DELETE /api/tokens/:id   # revoke
 ```
 
 Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and `forbidden` 403, with the body `{ error, message, hints[] }`. Domain events are emitted only after the outer transaction commits; nothing listens yet, and SSE in v1.1 will subscribe to them.
@@ -517,7 +548,7 @@ services:
 - **Boot:** load config → open DB → apply pending migrations (in a transaction, after an automatic `VACUUM INTO pre-migrate-<version>.db` snapshot) → start jobs → listen.
 - **Upgrade:** `docker compose pull && docker compose up -d`. Downtime is a couple of seconds, which is acceptable for single-user use.
 - **Graceful shutdown:** on SIGTERM, stop accepting connections, let in-flight requests finish (5s cap), close the DB.
-- **CLI:** `docker compose exec helm helm <setup|reset-auth|backup|healthcheck|tokens list|tokens revoke>`. (Phase 0 ships `backup` and `healthcheck`.)
+- **CLI:** `docker compose exec helm helm <setup|reset-auth|backup|healthcheck|tokens|tokens revoke <id>>`.
 
 ---
 
@@ -559,7 +590,7 @@ Focused where bugs would hurt:
 | **1. Auth** ✅          | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending) |
 | **2. Core domain** ✅   | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
 | **3. UI** ✅            | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
-| **4. MCP + tokens**     | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
+| **4. MCP + tokens** ✅  | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
 | **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                                                     |
 | **v1.1**                | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                                         |
 

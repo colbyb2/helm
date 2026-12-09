@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { Ctx, attachmentForDownload, isInlineType, type CoreDeps } from '../core/index.ts';
-import { newId } from '../lib/crypto.ts';
+import { hmac, newId, safeEqual } from '../lib/crypto.ts';
 import { HttpError, type AppEnv } from './context.ts';
 
 const MIME = /^[\w.+-]+\/[\w.+-]+$/;
@@ -70,18 +70,48 @@ export async function receiveUpload(
   return { tempPath, size, sha256: hash.digest('hex') };
 }
 
+const SIGNED_URL_TTL_MS = 15 * 60_000;
+const signature = (secret: string, id: string, exp: number) => hmac(secret, `file:${id}:${exp}`);
+
 /**
- * GET <base>/files/:id — attachment downloads, session-authenticated.
+ * A short-lived download link for one attachment, for agents that have no
+ * session cookie. Anyone holding it can download that file until it expires.
+ */
+export function signedFileUrl(opts: { secret: string; baseUrl: string; id: string; now?: number }) {
+  const expiresAt = (opts.now ?? Date.now()) + SIGNED_URL_TTL_MS;
+  const sig = signature(opts.secret, opts.id, expiresAt);
+  return {
+    url: `${opts.baseUrl}/files/${encodeURIComponent(opts.id)}?exp=${expiresAt}&sig=${sig}`,
+    expiresAt,
+  };
+}
+
+function validSignature(secret: string, id: string, exp?: string, sig?: string) {
+  const expiresAt = Number(exp);
+  if (!sig || !Number.isFinite(expiresAt) || expiresAt < Date.now()) return false;
+  return safeEqual(sig, signature(secret, id, expiresAt));
+}
+
+/**
+ * GET <base>/files/:id — attachment downloads, with a session or a signed link.
  * Only images and PDFs render inline; anything else (including SVG and
  * HTML) is sent as an octet-stream download with nosniff, so it can never
  * run as part of Helm (the app-wide CSP applies too). Supports Range for
  * large files and PDF viewers.
  */
 export function fileRoutes(
-  deps: CoreDeps & { dir: string; requireSession: MiddlewareHandler<AppEnv> },
+  deps: CoreDeps & { dir: string; secret: string; requireSession: MiddlewareHandler<AppEnv> },
 ) {
   const r = new Hono<AppEnv>();
-  r.use('*', deps.requireSession);
+  r.get('/:id', async (c, next) => {
+    // A valid signed link stands in for the session.
+    const { exp, sig } = c.req.query();
+    if (sig !== undefined || exp !== undefined) {
+      if (validSignature(deps.secret, c.req.param('id'), exp, sig)) return next();
+      throw new HttpError(403, 'bad_signature', 'This download link is invalid or has expired.');
+    }
+    return deps.requireSession(c, next);
+  });
   r.get('/:id', (c) => {
     const row = attachmentForDownload(Ctx.owner(deps), c.req.param('id'));
     const path = join(deps.dir, row.storagePath);

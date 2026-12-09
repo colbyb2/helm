@@ -61,8 +61,9 @@ describe('HTTP app under /helm', () => {
   it('keeps server namespaces out of the SPA fallback', async () => {
     for (const path of ['/helm/api/nope', '/helm/mcp', '/helm/auth/x', '/helm/files/1']) {
       const res = await get(path);
-      // 404, or 401 for /api (which requires a session before routing) — never the SPA page.
-      expect([401, 404]).toContain(res.status);
+      // 404, 401 for /api (session required before routing) or 405 for GET /mcp
+      // (POST only) — never the SPA page.
+      expect([401, 404, 405]).toContain(res.status);
       expect(res.headers.get('content-type')).toContain('application/json');
     }
   });

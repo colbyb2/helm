@@ -5,6 +5,7 @@ import type {
   LinkKind,
   Priority,
   TicketStatus,
+  TokenScope,
 } from './constants.ts';
 
 /** Shapes returned by the core layer (and therefore the API and MCP tools). */
@@ -140,4 +141,20 @@ export interface TrashItem {
   ticketKey: string;
   title: string;
   deletedAt: number;
+}
+
+/** An agent's API token, as listed in Settings. The secret itself is never stored. */
+export interface ApiToken {
+  id: string;
+  name: string;
+  /** First characters of the secret, to tell tokens apart ("helm_a1b2c3"). */
+  prefix: string;
+  scope: TokenScope;
+  /** Project keys the token is limited to; null = all projects. */
+  projectKeys: string[] | null;
+  expiresAt: number | null;
+  lastUsedAt: number | null;
+  lastUsedIp: string | null;
+  createdAt: number;
+  revokedAt: number | null;
 }

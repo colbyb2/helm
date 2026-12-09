@@ -12,7 +12,7 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm';
-import { generateKeyBetween } from 'fractional-indexing';
+import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { CLOSED_STATUSES, TICKET_KEY_PATTERN, type TicketStatus } from '../../shared/constants.ts';
 import type {
   BulkUpdateInput,
@@ -365,12 +365,66 @@ export function createTicket(ctx: Ctx, projectKey: string, input: CreateTicketIn
   });
 }
 
-export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): TicketDetail {
+/**
+ * Creates several tickets in one transaction (all or nothing). They're
+ * numbered in the order given and appear in that order, above whatever is
+ * already in each status column.
+ */
+export function createTickets(
+  ctx: Ctx,
+  projectKey: string,
+  inputs: CreateTicketInput[],
+): TicketDetail[] {
+  ctx.require('write');
+  return ctx.tx(() => {
+    const project = projectRowByKey(ctx, projectKey);
+    const byStatus = new Map<TicketStatus, number[]>();
+    inputs.forEach((t, i) => {
+      if (t.sortKey) return;
+      const s = t.status ?? 'backlog';
+      byStatus.set(s, [...(byStatus.get(s) ?? []), i]);
+    });
+    const keys: (string | undefined)[] = inputs.map((t) => t.sortKey);
+    for (const [status, idxs] of byStatus) {
+      const top = ctx.db
+        .select({ sortKey: tickets.sortKey })
+        .from(tickets)
+        .where(
+          and(
+            eq(tickets.projectId, project.id),
+            eq(tickets.status, status),
+            isNull(tickets.deletedAt),
+          ),
+        )
+        .orderBy(asc(tickets.sortKey))
+        .limit(1)
+        .get();
+      const fresh = generateNKeysBetween(null, top?.sortKey ?? null, idxs.length);
+      idxs.forEach((i, n) => (keys[i] = fresh[n]));
+    }
+    return inputs.map((t, i) => createTicket(ctx, project.key, { ...t, sortKey: keys[i] }));
+  });
+}
+
+/**
+ * Changes a ticket's fields. Internal callers (the agent work loop) can also
+ * set claim columns and record the change under their own activity action.
+ */
+export function updateTicket(
+  ctx: Ctx,
+  key: string,
+  input: UpdateTicketInput,
+  opts: {
+    action?: string;
+    changes?: Changes;
+    set?: Partial<Pick<TicketRow, 'claimedByTokenId' | 'claimedAt'>>;
+  } = {},
+): TicketDetail {
   ctx.require('write');
   return ctx.tx(() => {
     const before = ticketRowByKey(ctx, key);
-    const next: Partial<TicketRow> = {};
-    const changes: Changes = {};
+    const next: Partial<TicketRow> = { ...opts.set };
+    const changes: Changes = { ...opts.changes };
     const now = ctx.now();
 
     for (const [field, value] of Object.entries(input) as [keyof UpdateTicketInput, unknown][]) {
@@ -384,11 +438,16 @@ export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): T
       changes[field] = field === 'descriptionMd' ? true : [before[field], v];
     }
     if (next.status) Object.assign(next, statusTimestamps(before, next.status, now));
+    // Closing a ticket ends any agent's claim on it.
+    if (next.status && CLOSED_STATUSES.includes(next.status) && before.claimedByTokenId) {
+      next.claimedByTokenId = null;
+      next.claimedAt = null;
+    }
     // Moving to another status without an explicit position: put it on top.
     if (next.status && input.sortKey === undefined)
       next.sortKey = topSortKey(ctx, before.projectId, next.status);
 
-    if (Object.keys(next).length === 0) return getTicket(ctx, before.key);
+    if (Object.keys(next).length === 0 && !opts.action) return getTicket(ctx, before.key);
 
     ctx.db
       .update(tickets)
@@ -396,13 +455,13 @@ export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): T
       .where(eq(tickets.id, before.id))
       .run();
     if (next.title !== undefined || next.descriptionMd !== undefined) indexTicket(ctx, before.id);
-    if (Object.keys(changes).length > 0) {
+    if (Object.keys(changes).length > 0 || opts.action) {
       recordActivity(ctx, {
         projectId: before.projectId,
         epicId: next.epicId ?? before.epicId,
         ticketId: before.id,
-        action: 'ticket.updated',
-        changes,
+        action: opts.action ?? 'ticket.updated',
+        changes: Object.keys(changes).length ? changes : null,
       });
     }
     ctx.emit({ type: 'ticket.updated', projectId: before.projectId, ticketKey: before.key });

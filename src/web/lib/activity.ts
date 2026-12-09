@@ -35,8 +35,30 @@ export function describeActivity(
       const [from, to] = pair('key') ?? [];
       return [`moved ${String(from)} → ${String(to)}`];
     }
-    case 'comment.added':
-      return [pair('kind')?.[1] === 'completion' ? 'marked the work complete' : 'commented'];
+    case 'comment.added': {
+      const kind = pair('kind')?.[1];
+      return [
+        kind === 'completion'
+          ? 'posted a completion summary'
+          : kind === 'progress'
+            ? 'posted a progress update'
+            : 'commented',
+      ];
+    }
+    case 'work.started':
+      return [pair('claimedBy') ? 'took over the work' : 'started working on it'];
+    case 'work.completed': {
+      const to = pair('status')?.[1] as TicketStatus | undefined;
+      return [`finished work${to ? ` and moved it to ${STATUS_LABELS[to]}` : ''}`];
+    }
+    case 'work.released':
+      return [
+        item.actor === 'owner' && pair('claimedBy')
+          ? 'released the agent’s claim (token revoked)'
+          : 'stopped working on it',
+      ];
+    case 'work.expired':
+      return ['released a stale claim (no agent activity for 24 hours)'];
     case 'comment.deleted':
       return ['deleted a comment'];
     case 'comment.restored':

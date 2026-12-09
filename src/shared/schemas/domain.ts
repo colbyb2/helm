@@ -6,6 +6,7 @@ import {
   PROJECT_KEY_PATTERN,
   RELATION_TYPES,
   TICKET_STATUSES,
+  TOKEN_SCOPES,
 } from '../constants.ts';
 
 /**
@@ -134,6 +135,48 @@ export const TicketFilter = z.object({
   cursor: z.string().optional(),
 });
 export type TicketFilter = z.infer<typeof TicketFilter>;
+
+// ── Agent work loop ──────────────────────────────────────────────────────
+
+export const StartWorkInput = z.object({
+  /** Take the ticket over even if another agent holds it. */
+  force: z.boolean().optional(),
+});
+
+export const CompleteWorkInput = z.object({
+  summaryMd: markdown.min(1, 'Describe what was done'),
+  /** Where the ticket goes: In Review (default) for a human to check, or Done. */
+  status: z.enum(['in_review', 'done']).optional(),
+  links: z.array(AddLinkInput).max(20).optional(),
+  force: z.boolean().optional(),
+});
+
+export const ReleaseWorkInput = z.object({
+  reason: markdown.min(1, 'Say why work stopped'),
+  /** Where the ticket goes; Todo by default. */
+  status: z.enum(['backlog', 'todo', 'in_progress']).optional(),
+  force: z.boolean().optional(),
+});
+
+export type StartWorkInput = z.infer<typeof StartWorkInput>;
+export type CompleteWorkInput = z.infer<typeof CompleteWorkInput>;
+export type ReleaseWorkInput = z.infer<typeof ReleaseWorkInput>;
+
+export const TOKEN_EXPIRY_DAYS = [30, 90, 365] as const;
+
+export const CreateTokenInput = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(60),
+  scope: z.enum(TOKEN_SCOPES),
+  /** Limit the token to these projects; omit or null for all projects. */
+  projectKeys: z.array(ProjectKey).min(1).max(100).nullish(),
+  /** Days until it stops working; omit or null for never. */
+  expiresInDays: z
+    .number()
+    .int()
+    .refine((d) => (TOKEN_EXPIRY_DAYS as readonly number[]).includes(d), 'Use 30, 90 or 365')
+    .nullish(),
+});
+export type CreateTokenInput = z.infer<typeof CreateTokenInput>;
 
 export type CreateProjectInput = z.infer<typeof CreateProjectInput>;
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInput>;

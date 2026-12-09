@@ -94,7 +94,7 @@ export function restoreFromTrash(ctx: Ctx, item: { kind: 'ticket' | 'comment'; i
  * older than the retention window (the background purge job).
  */
 export function purgeTrash(ctx: Ctx, opts: { olderThanRetention: boolean }) {
-  ctx.require('delete');
+  ctx.requireOwner('empty the trash');
   return ctx.tx(() => {
     const cutoff = opts.olderThanRetention ? ctx.now() - RETENTION_MS : Number.MAX_SAFE_INTEGER;
     const visible = <T extends { projectId: string }>(rows: T[]) =>

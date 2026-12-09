@@ -13,9 +13,11 @@ import {
   Ticket,
   Trash2,
 } from 'lucide-react';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { ReauthCancelled, useReauth } from '@/components/auth/ReauthProvider';
+import { ApiTokensSection } from '@/components/settings/ApiTokensSection';
+import { reportError, Row, Section } from '@/components/settings/Section';
 import { RecoveryCodes } from '@/components/auth/RecoveryCodes';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -49,17 +51,13 @@ const securityQuery = {
   queryFn: () => api<SecurityOverview>('/api/security'),
 };
 
-/** Report errors, but stay quiet when the user just closed the confirm dialog. */
-function reportError(err: unknown) {
-  if (!(err instanceof ReauthCancelled)) toast.error(errorMessage(err));
-}
-
 function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
       <div className="mx-auto flex max-w-2xl flex-col gap-10 px-5 py-8">
         <AppearanceSection />
+        <ApiTokensSection />
         <ArchivedProjectsSection />
         <TrashSection />
         <PasskeysSection />
@@ -70,35 +68,6 @@ function SettingsPage() {
       </div>
     </>
   );
-}
-
-function Section({
-  title,
-  description,
-  action,
-  children,
-}: {
-  title: string;
-  description?: string;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <section>
-      <div className="flex items-end justify-between gap-4 border-b border-rigging pb-3">
-        <div>
-          <h2 className="font-medium">{title}</h2>
-          {description && <p className="mt-0.5 text-sm text-fog">{description}</p>}
-        </div>
-        {action}
-      </div>
-      {children && <div className="pt-3">{children}</div>}
-    </section>
-  );
-}
-
-function Row({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-11 items-center gap-3 py-1.5">{children}</div>;
 }
 
 function AppearanceSection() {

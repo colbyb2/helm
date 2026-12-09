@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { createAuthService } from './auth/service.ts';
 import { setupUrl } from './auth/setup-token.ts';
 import { loadConfig } from './config.ts';
+import { Ctx, listTokens, revokeToken } from './core/index.ts';
 import { createDb } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
 import { createLogger } from './logger.ts';
@@ -54,6 +55,40 @@ const commands: Record<string, { help: string; run: () => void | Promise<void> }
       auth.resetAuth();
       const url = setupUrl(config.publicUrl, config.basePath, auth.setupTokens.issue());
       console.log(`Sign-in methods removed. Set up again within 1 hour:\n\n  ${url}\n`);
+      sqlite.close();
+    },
+  },
+  tokens: {
+    help: 'List API tokens, or revoke one: helm tokens revoke <id or prefix>',
+    run() {
+      const { db, sqlite } = open();
+      const ctx = Ctx.owner({ db, sqlite });
+      const tokens = listTokens(ctx);
+      if (args[0] === 'revoke') {
+        const ref = args[1] ?? '';
+        const match = tokens.filter((t) => ref && (t.id === ref || t.prefix.startsWith(ref)));
+        if (match.length !== 1) {
+          console.log(match.length ? 'That matches several tokens; use the id.' : 'No such token.');
+          process.exitCode = 1;
+        } else {
+          revokeToken(ctx, match[0]!.id);
+          console.log(`Revoked "${match[0]!.name}".`);
+        }
+      } else {
+        const date = (ms: number | null) => (ms ? new Date(ms).toISOString().slice(0, 16) : '—');
+        for (const t of tokens)
+          console.log(
+            [
+              t.id,
+              t.prefix.padEnd(12),
+              t.name.padEnd(24),
+              t.scope.padEnd(17),
+              'last used ' + date(t.lastUsedAt),
+              t.revokedAt ? 'REVOKED' : '',
+            ].join('  '),
+          );
+        if (!tokens.length) console.log('No API tokens. Create one in Settings → API tokens.');
+      }
       sqlite.close();
     },
   },

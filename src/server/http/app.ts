@@ -7,6 +7,7 @@ import type { Logger } from '../logger.ts';
 import { CoreError } from '../core/index.ts';
 import { domainRoutes } from './api/domain.ts';
 import { fileRoutes } from './files.ts';
+import { mcpRoutes } from '../mcp/server.ts';
 import { securityRoutes } from './api/security.ts';
 import { createAuthKit } from './auth.ts';
 import { HttpError, clientIp, type AppEnv } from './context.ts';
@@ -118,7 +119,29 @@ export function createApp(deps: AppDeps) {
   );
   helm.route(
     '/files',
-    fileRoutes({ db, sqlite, dir: config.attachmentsDir, requireSession: kit.requireSession }),
+    fileRoutes({
+      db,
+      sqlite,
+      dir: config.attachmentsDir,
+      secret: config.secret,
+      requireSession: kit.requireSession,
+    }),
+  );
+
+  // Agents: bearer-token auth, handled inside (no cookies, so no CSRF concern).
+  helm.route(
+    '/mcp',
+    mcpRoutes({
+      db,
+      sqlite,
+      version,
+      log,
+      attachmentsDir: config.attachmentsDir,
+      maxUploadBytes: config.maxUploadBytes,
+      secret: config.secret,
+      baseUrl: `${config.origin}${base}`,
+      rateLimitPerMin: config.tokenRateLimitPerMin,
+    }),
   );
 
   // Reserved server namespaces: never fall through to the SPA.

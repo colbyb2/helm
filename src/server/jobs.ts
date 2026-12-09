@@ -1,6 +1,6 @@
 import type { AuthService } from './auth/service.ts';
 import type { FailureLimiter } from './auth/rate-limit.ts';
-import { Ctx, purgeTrash, sweepAttachments, type CoreDeps } from './core/index.ts';
+import { Ctx, expireClaims, purgeTrash, sweepAttachments, type CoreDeps } from './core/index.ts';
 import type { Logger } from './logger.ts';
 
 const HOUR = 60 * 60_000;
@@ -37,6 +37,14 @@ export function startJobs(
         // After purging, so files of just-purged tickets go too.
         const swept = sweepAttachments(Ctx.owner(deps), deps.attachmentsDir);
         if (swept.rows || swept.files) log.info(swept, 'cleaned up attachment storage');
+      },
+    },
+    {
+      name: 'expire-claims',
+      everyMs: 15 * 60_000,
+      run: () => {
+        const n = expireClaims(Ctx.owner(deps));
+        if (n) log.info({ released: n }, 'released stale agent claims');
       },
     },
     { name: 'prune-rate-limiter', everyMs: HOUR, run: () => limiter.prune() },

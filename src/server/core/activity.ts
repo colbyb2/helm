@@ -87,6 +87,7 @@ export function listActivity(
   filter: {
     ticketId?: string;
     projectId?: string;
+    epicId?: string;
     agentsOnly?: boolean;
     actor?: string;
     cursor?: string;
@@ -98,6 +99,7 @@ export function listActivity(
   const conds = [
     filter.ticketId ? eq(activity.ticketId, filter.ticketId) : undefined,
     filter.projectId ? eq(activity.projectId, filter.projectId) : undefined,
+    filter.epicId ? eq(activity.epicId, filter.epicId) : undefined,
     filter.agentsOnly ? like(activity.actor, 'token:%') : undefined,
     filter.actor ? eq(activity.actor, filter.actor as Actor) : undefined,
     filter.cursor ? lt(activity.id, filter.cursor) : undefined,

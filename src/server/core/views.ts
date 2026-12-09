@@ -1,11 +1,19 @@
-import { and, eq, inArray, lte, not } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, not } from 'drizzle-orm';
+import { TICKET_STATUSES } from '../../shared/constants.ts';
 import { CLOSED_STATUSES, type TicketStatus } from '../../shared/constants.ts';
-import type { ActivityItem, Focus, SearchResult } from '../../shared/types.ts';
-import { apiTokens, tickets } from '../db/schema.ts';
+import type {
+  ActivityItem,
+  Epic,
+  Focus,
+  Project,
+  SearchResult,
+  TicketSummary,
+} from '../../shared/types.ts';
+import { apiTokens, ticketRelations, tickets } from '../db/schema.ts';
 import { listActivity } from './activity.ts';
 import type { Ctx } from './context.ts';
-import { listEpics } from './epics.ts';
-import { listProjects } from './projects.ts';
+import { getEpic, listEpics, resolveEpic } from './epics.ts';
+import { getProject, listProjects } from './projects.ts';
 import { searchTicketIds } from './search.ts';
 import { selectSummaries } from './tickets.ts';
 
@@ -108,3 +116,82 @@ export function getBootstrap(ctx: Ctx) {
 }
 
 export type Bootstrap = ReturnType<typeof getBootstrap>;
+
+export interface Summary {
+  project: Project;
+  epic: Epic | null;
+  counts: Record<TicketStatus, number>;
+  /** Done vs. total, canceled excluded. */
+  progress: { done: number; total: number };
+  inProgress: TicketSummary[];
+  /** Open tickets waiting on another open ticket. */
+  blocked: { ticket: TicketSummary; blockedBy: string[] }[];
+  overdue: TicketSummary[];
+  recentActivity: ActivityItem[];
+}
+
+/**
+ * Raw material for a status report on a project or one of its epics:
+ * counts, progress, what's moving, what's stuck, what's late. The agent
+ * writes the prose.
+ */
+export function summarize(
+  ctx: Ctx,
+  input: { projectKey: string; epic?: string; today: string },
+): Summary {
+  ctx.require('read');
+  const project = getProject(ctx, input.projectKey);
+  const epic = input.epic ? getEpic(ctx, resolveEpic(ctx, project.id, input.epic).id) : null;
+  const scope = and(
+    eq(tickets.projectId, project.id),
+    epic ? eq(tickets.epicId, epic.id) : undefined,
+  );
+  const all = selectSummaries(ctx, scope);
+  const closed = CLOSED_STATUSES as readonly TicketStatus[];
+  const open = all.filter((t) => !closed.includes(t.status));
+
+  const counts = Object.fromEntries(TICKET_STATUSES.map((s) => [s, 0])) as Record<
+    TicketStatus,
+    number
+  >;
+  for (const t of all) counts[t.status]++;
+
+  // Blockers may live outside the scope (or project), so look them up directly.
+  const openIds = open.map((t) => t.id);
+  const blockers = openIds.length
+    ? ctx.db
+        .select({ blocked: ticketRelations.toTicketId, key: tickets.key, status: tickets.status })
+        .from(ticketRelations)
+        .innerJoin(tickets, eq(tickets.id, ticketRelations.fromTicketId))
+        .where(
+          and(
+            eq(ticketRelations.type, 'blocks'),
+            inArray(ticketRelations.toTicketId, openIds),
+            not(inArray(tickets.status, closed as TicketStatus[])),
+            isNull(tickets.deletedAt),
+          ),
+        )
+        .all()
+    : [];
+  const blockedBy = new Map<string, string[]>();
+  for (const b of blockers) blockedBy.set(b.blocked, [...(blockedBy.get(b.blocked) ?? []), b.key]);
+
+  return {
+    project,
+    epic,
+    counts,
+    progress: { done: counts.done, total: all.length - counts.canceled },
+    inProgress: open.filter((t) => t.status === 'in_progress'),
+    blocked: open
+      .filter((t) => blockedBy.has(t.id))
+      .map((t) => ({ ticket: t, blockedBy: blockedBy.get(t.id)! })),
+    overdue: open
+      .filter((t) => t.dueDate && t.dueDate < input.today)
+      .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!)),
+    recentActivity: listActivity(ctx, {
+      projectId: project.id,
+      epicId: epic?.id,
+      limit: 15,
+    }).items as ActivityItem[],
+  };
+}

@@ -97,6 +97,12 @@ export class Ctx {
     }
   }
 
+  /** Things only the human may do: manage tokens, permanently delete. */
+  requireOwner(what: string) {
+    if (this.actor !== 'owner')
+      throw new CoreError('forbidden', `Only the owner can ${what}, in the Helm web app.`);
+  }
+
   canSeeProject(projectId: string) {
     return this.projectIds === null || this.projectIds.includes(projectId);
   }

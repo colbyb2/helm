@@ -8,6 +8,7 @@ import {
   CreateEpicInput,
   CreateProjectInput,
   CreateTicketInput,
+  CreateTokenInput,
   DateString,
   MoveTicketInput,
   TicketFilter,
@@ -193,6 +194,14 @@ export function domainRoutes(
     core.restoreFromTrash(owner(), { kind: kind.data, id: c.req.param('id') });
     return c.body(null, 204);
   });
+  // ── API tokens (agents) ────────────────────────────────────────────────
+  r.get('/tokens', (c) => c.json(core.listTokens(owner())));
+  // Creating a token hands out access, so it needs a recent sign-in.
+  r.post('/tokens', requireReauth, async (c) =>
+    c.json(core.createToken(owner(), await parseJson(c, CreateTokenInput)), 201),
+  );
+  r.delete('/tokens/:id', (c) => c.json(core.revokeToken(owner(), c.req.param('id'))));
+
   r.delete('/trash', requireReauth, (c) =>
     c.json(core.purgeTrash(owner(), { olderThanRetention: false })),
   );

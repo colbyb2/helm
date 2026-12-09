@@ -13,4 +13,6 @@ export * from './relations.ts';
 export * from './trash.ts';
 export * from './attachments.ts';
 export * from './views.ts';
+export * from './tokens.ts';
+export * from './work.ts';
 export { indexTicket, toFtsQuery } from './search.ts';

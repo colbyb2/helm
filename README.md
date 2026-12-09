@@ -25,15 +25,30 @@ Point your reverse proxy at `127.0.0.1:3100` without stripping the path prefix. 
 
 ### Configuration
 
-| Variable             | Default       | Description                                                               |
-| -------------------- | ------------- | ------------------------------------------------------------------------- |
-| `HELM_PUBLIC_URL`    | required      | Full public URL including any path, e.g. `https://admin.example.com/helm` |
-| `HELM_PORT`          | `3100`        | Port to listen on                                                         |
-| `HELM_DATA_DIR`      | `/data`       | Database, attachments, and backups                                        |
-| `HELM_COOKIE_PATH`   | the base path | Set to `/` to let Helm's login protect other apps on the same host        |
-| `HELM_MAX_UPLOAD_MB` | `50`          | Maximum attachment size                                                   |
-| `HELM_SESSION_DAYS`  | `30`          | Sliding session lifetime                                                  |
-| `HELM_LOG_LEVEL`     | `info`        | `debug`, `info`, `warn`, `error`                                          |
+| Variable                | Default       | Description                                                               |
+| ----------------------- | ------------- | ------------------------------------------------------------------------- |
+| `HELM_PUBLIC_URL`       | required      | Full public URL including any path, e.g. `https://admin.example.com/helm` |
+| `HELM_PORT`             | `3100`        | Port to listen on                                                         |
+| `HELM_DATA_DIR`         | `/data`       | Database, attachments, and backups                                        |
+| `HELM_COOKIE_PATH`      | the base path | Set to `/` to let Helm's login protect other apps on the same host        |
+| `HELM_MAX_UPLOAD_MB`    | `50`          | Maximum attachment size                                                   |
+| `HELM_SESSION_DAYS`     | `30`          | Sliding session lifetime                                                  |
+| `HELM_TOKEN_RATE_LIMIT` | `600`         | Requests per minute allowed for each API token                            |
+| `HELM_LOG_LEVEL`        | `info`        | `debug`, `info`, `warn`, `error`                                          |
+
+### Connecting agents
+
+In Helm, open **Settings → API tokens** and create a token for each agent (e.g. "Claude Code – laptop"). Choose its access (read only, read & write, or full access), and optionally limit it to some projects or set an expiry. The token is shown once, along with setup for each client:
+
+```bash
+# Claude Code
+claude mcp add --scope user --transport http helm https://admin.example.com/helm/mcp \
+  --header "Authorization: Bearer helm_…"
+```
+
+Other MCP clients (T3 Code, Cursor, custom bots) use the same endpoint, `<HELM_PUBLIC_URL>/mcp` (Streamable HTTP), with the token as a Bearer header. Agents can search and edit projects, epics and tickets, comment, attach files, and work tickets through a claim → progress → complete loop that hands finished work to you in **In Review**. Everything they do is labeled with the token's name in the activity feed.
+
+Revoke a token in Settings, or from the server with `docker compose exec helm helm tokens revoke <id>` (`helm tokens` lists them).
 
 ### Backups
 
