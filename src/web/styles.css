@@ -34,6 +34,18 @@
   --status-done: #5fb98a;
   --status-canceled: #5d6776;
 
+  /* Project/epic palette: muted so brass stays the only loud color. */
+  --c-slate: #8a94a3;
+  --c-blue: #6f9be8;
+  --c-indigo: #8a8cf0;
+  --c-violet: #a98be0;
+  --c-pink: #d987b4;
+  --c-red: #e07a72;
+  --c-orange: #e0935f;
+  --c-amber: #d9b45a;
+  --c-green: #6cbf8f;
+  --c-teal: #5fb8b4;
+
   --danger: #e5675f;
   --focus-ring: rgb(217 164 65 / 0.55);
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.55), 0 0 0 1px var(--rigging);
@@ -60,6 +72,17 @@
   --status-review: #4766c4;
   --status-done: #2f8a5c;
   --status-canceled: #a3aab5;
+
+  --c-slate: #6b7584;
+  --c-blue: #3d6fcc;
+  --c-indigo: #5457d6;
+  --c-violet: #7b55c4;
+  --c-pink: #b84d88;
+  --c-red: #c4473d;
+  --c-orange: #c26326;
+  --c-amber: #a57c12;
+  --c-green: #2f8a5c;
+  --c-teal: #24837e;
 
   --danger: #c8443c;
   --focus-ring: rgb(168 118 28 / 0.45);
@@ -170,5 +193,146 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+  }
+}
+
+/* Rendered Markdown (editor and read-only views). Compact, like the rest of the UI. */
+@layer components {
+  .helm-prose {
+    font-size: var(--text-base);
+    line-height: 1.6;
+    color: var(--chart);
+    overflow-wrap: anywhere;
+  }
+  .helm-prose > * + * {
+    margin-top: 0.6em;
+  }
+  .helm-prose h1,
+  .helm-prose h2,
+  .helm-prose h3 {
+    font-weight: 600;
+    line-height: 1.3;
+    margin-top: 1.1em;
+  }
+  .helm-prose h1 {
+    font-size: 1.25rem;
+  }
+  .helm-prose h2 {
+    font-size: 1.08rem;
+  }
+  .helm-prose h3 {
+    font-size: 0.95rem;
+  }
+  .helm-prose > :first-child {
+    margin-top: 0;
+  }
+  .helm-prose a {
+    color: var(--brass);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--brass) 40%, transparent);
+    text-underline-offset: 2px;
+  }
+  .helm-prose ul,
+  .helm-prose ol {
+    padding-left: 1.4em;
+  }
+  .helm-prose ul {
+    list-style: disc;
+  }
+  .helm-prose ol {
+    list-style: decimal;
+  }
+  .helm-prose li > p {
+    margin: 0;
+  }
+  .helm-prose li + li {
+    margin-top: 0.2em;
+  }
+  .helm-prose ul[data-type='taskList'] {
+    list-style: none;
+    padding-left: 0.1em;
+  }
+  .helm-prose ul[data-type='taskList'] li {
+    display: flex;
+    gap: 0.5em;
+    align-items: flex-start;
+  }
+  .helm-prose ul[data-type='taskList'] li > label {
+    margin-top: 0.22em;
+    flex-shrink: 0;
+  }
+  .helm-prose ul[data-type='taskList'] input[type='checkbox'] {
+    accent-color: var(--brass);
+    width: 0.9rem;
+    height: 0.9rem;
+  }
+  .helm-prose ul[data-type='taskList'] li[data-checked='true'] > div {
+    color: var(--fog);
+    text-decoration: line-through;
+  }
+  .helm-prose code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    background: var(--deck);
+    border: 1px solid var(--rigging);
+    border-radius: 4px;
+    padding: 0.05em 0.3em;
+  }
+  .helm-prose pre {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    line-height: 1.55;
+    background: var(--hull);
+    border: 1px solid var(--rigging);
+    border-radius: 6px;
+    padding: 0.7em 0.9em;
+    overflow-x: auto;
+  }
+  .helm-prose pre code {
+    background: none;
+    border: 0;
+    padding: 0;
+    font-size: inherit;
+  }
+  .helm-prose blockquote {
+    border-left: 2px solid var(--rigging-strong);
+    padding-left: 0.9em;
+    color: var(--fog);
+  }
+  .helm-prose hr {
+    border: 0;
+    border-top: 1px solid var(--rigging);
+    margin: 1.2em 0;
+  }
+  .helm-prose img {
+    max-width: 100%;
+    border-radius: 6px;
+    border: 1px solid var(--rigging);
+  }
+  .helm-prose img.ProseMirror-selectednode {
+    outline: 2px solid var(--focus-ring);
+  }
+  .helm-prose table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: var(--text-sm);
+  }
+  .helm-prose th,
+  .helm-prose td {
+    border: 1px solid var(--rigging);
+    padding: 0.35em 0.6em;
+    text-align: left;
+    vertical-align: top;
+  }
+  .helm-prose th {
+    background: var(--hull);
+    font-weight: 600;
+  }
+  .helm-prose p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    color: var(--mist);
+    float: left;
+    height: 0;
+    pointer-events: none;
   }
 }

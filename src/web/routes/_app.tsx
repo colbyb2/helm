@@ -2,6 +2,7 @@ import { Outlet, createFileRoute, redirect } from '@tanstack/react-router';
 import { AppShell } from '@/components/AppShell';
 import { ReauthProvider } from '@/components/auth/ReauthProvider';
 import { authStateQuery } from '@/lib/auth';
+import { bootstrapQuery } from '@/lib/data';
 import { config } from '@/lib/config';
 
 /** Everything behind sign-in. Redirects to setup or login when needed. */
@@ -14,6 +15,8 @@ export const Route = createFileRoute('/_app')({
       throw redirect({ to: '/login', search: { next: `${config.basePath}${location.href}` } });
     }
   },
+  // Projects, epics and agent names: everything the shell needs, in one request.
+  loader: ({ context }) => context.queryClient.ensureQueryData(bootstrapQuery),
   component: () => (
     <ReauthProvider>
       <AppShell>

@@ -24,6 +24,7 @@ import type {
 import type { TicketDetail, TicketRelation, TicketSummary } from '../../shared/types.ts';
 import { comments, ticketAliases, ticketLinks, ticketRelations, tickets } from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
+import { listAttachments } from './attachments.ts';
 import { recordActivity, type Changes } from './activity.ts';
 import { invalid, notFound, type Ctx } from './context.ts';
 import { resolveEpic } from './epics.ts';
@@ -165,6 +166,7 @@ export function getTicket(ctx: Ctx, key: string): TicketDetail {
       .where(and(eq(comments.ticketId, row.id), isNull(comments.deletedAt)))
       .orderBy(asc(comments.createdAt))
       .all(),
+    attachments: listAttachments(ctx, row.id),
   };
 }
 

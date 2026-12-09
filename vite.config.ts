@@ -23,7 +23,10 @@ export default defineConfig({
     tailwindcss(),
   ],
   resolve: {
-    alias: { '@': fileURLToPath(new URL('./src/web', import.meta.url)) },
+    alias: {
+      '@': fileURLToPath(new URL('./src/web', import.meta.url)),
+      '@shared': fileURLToPath(new URL('./src/shared', import.meta.url)),
+    },
   },
   build: {
     outDir: '../../dist/web',

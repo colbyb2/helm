@@ -11,5 +11,6 @@ export * from './tickets.ts';
 export * from './comments.ts';
 export * from './relations.ts';
 export * from './trash.ts';
+export * from './attachments.ts';
 export * from './views.ts';
 export { indexTicket, toFtsQuery } from './search.ts';

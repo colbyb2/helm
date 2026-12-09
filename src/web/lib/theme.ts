@@ -3,7 +3,8 @@ import { useSyncExternalStore } from 'react';
 export type Theme = 'dark' | 'light';
 const KEY = 'helm:theme';
 
-function read(): Theme {
+/** The active theme. */
+export function getTheme(): Theme {
   return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
 }
 
@@ -36,7 +37,7 @@ export function useTheme(): Theme {
       listeners.add(cb);
       return () => listeners.delete(cb);
     },
-    read,
+    getTheme,
     () => 'dark',
   );
 }

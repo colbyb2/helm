@@ -25,7 +25,7 @@
 
     // Web-only alias (shadcn convention). The server must keep relative .ts imports,
     // because Node's type stripping does not resolve path aliases.
-    "paths": { "@/*": ["./src/web/*"] }
+    "paths": { "@/*": ["./src/web/*"], "@shared/*": ["./src/shared/*"] }
   },
   "include": [
     "src",

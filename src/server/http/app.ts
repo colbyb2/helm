@@ -6,6 +6,7 @@ import type { Db, Sqlite } from '../db/client.ts';
 import type { Logger } from '../logger.ts';
 import { CoreError } from '../core/index.ts';
 import { domainRoutes } from './api/domain.ts';
+import { fileRoutes } from './files.ts';
 import { securityRoutes } from './api/security.ts';
 import { createAuthKit } from './auth.ts';
 import { HttpError, clientIp, type AppEnv } from './context.ts';
@@ -105,7 +106,20 @@ export function createApp(deps: AppDeps) {
 
   helm.use('/api/*', kit.requireSession);
   helm.route('/api/security', securityRoutes({ auth, requireReauth: kit.requireReauth }));
-  helm.route('/api', domainRoutes({ db, sqlite, requireReauth: kit.requireReauth }));
+  helm.route(
+    '/api',
+    domainRoutes({
+      db,
+      sqlite,
+      requireReauth: kit.requireReauth,
+      attachmentsDir: config.attachmentsDir,
+      maxUploadBytes: config.maxUploadBytes,
+    }),
+  );
+  helm.route(
+    '/files',
+    fileRoutes({ db, sqlite, dir: config.attachmentsDir, requireSession: kit.requireSession }),
+  );
 
   // Reserved server namespaces: never fall through to the SPA.
   for (const ns of SERVER_NAMESPACES) {

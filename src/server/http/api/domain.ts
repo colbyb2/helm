@@ -19,6 +19,7 @@ import {
 import * as core from '../../core/index.ts';
 import type { CoreDeps } from '../../core/index.ts';
 import { HttpError, parseJson, type AppEnv } from '../context.ts';
+import { receiveUpload, safeFilename, safeMime } from '../files.ts';
 
 const DeleteProjectBody = z.object({ confirmKey: z.string() });
 const TrashKind = z.enum(['ticket', 'comment']);
@@ -36,7 +37,13 @@ function today(c: Context): string {
  * Each handler parses input, calls one core function as the owner, and
  * returns its result; all rules live in the core layer.
  */
-export function domainRoutes(deps: CoreDeps & { requireReauth: MiddlewareHandler<AppEnv> }) {
+export function domainRoutes(
+  deps: CoreDeps & {
+    requireReauth: MiddlewareHandler<AppEnv>;
+    attachmentsDir: string;
+    maxUploadBytes: number;
+  },
+) {
   const { requireReauth } = deps;
   const owner = () => core.Ctx.owner(deps);
   const r = new Hono<AppEnv>();
@@ -53,6 +60,7 @@ export function domainRoutes(deps: CoreDeps & { requireReauth: MiddlewareHandler
         ticketId: q.ticket ? core.ticketRowByKey(ctx, q.ticket).id : undefined,
         projectId: q.project ? core.projectRowByKey(ctx, q.project).id : undefined,
         agentsOnly: q.agentsOnly === '1' || q.agentsOnly === 'true',
+        actor: q.actor === 'owner' || q.actor?.startsWith('token:') ? q.actor : undefined,
         cursor: q.cursor,
       }),
     );
@@ -143,6 +151,37 @@ export function domainRoutes(deps: CoreDeps & { requireReauth: MiddlewareHandler
   );
   r.delete('/links/:id', (c) => {
     core.removeLink(owner(), c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  // ── Attachments ────────────────────────────────────────────────────────
+  /** Raw body upload: the file's bytes, its type in Content-Type, its name in ?filename=. */
+  r.post('/tickets/:key/attachments', async (c) => {
+    const ctx = owner();
+    // Fail fast (before streaming) if the ticket doesn't exist or is too big.
+    core.ticketRowByKey(ctx, c.req.param('key'));
+    const declared = Number(c.req.header('content-length') ?? 0);
+    if (declared > deps.maxUploadBytes)
+      throw new HttpError(
+        413,
+        'too_large',
+        `Files can be up to ${Math.round(deps.maxUploadBytes / 1024 / 1024)} MB.`,
+      );
+    const file = await receiveUpload(c.req.raw.body, deps.attachmentsDir, deps.maxUploadBytes);
+    const attachment = core.addAttachment(
+      ctx,
+      c.req.param('key'),
+      {
+        ...file,
+        filename: safeFilename(c.req.query('filename')),
+        mime: safeMime(c.req.header('content-type')),
+      },
+      deps.attachmentsDir,
+    );
+    return c.json(attachment, 201);
+  });
+  r.delete('/attachments/:id', (c) => {
+    core.deleteAttachment(owner(), c.req.param('id'));
     return c.body(null, 204);
   });
 

@@ -22,7 +22,14 @@ function main() {
   runMigrations({ db, sqlite, backupsDir: config.backupsDir, log });
 
   const app = createApp({ config, db, sqlite, log, version, distDir: join(ROOT, 'dist/web') });
-  const stopJobs = startJobs({ db, sqlite, auth: app.auth, limiter: app.kit.limiter, log });
+  const stopJobs = startJobs({
+    db,
+    sqlite,
+    attachmentsDir: config.attachmentsDir,
+    auth: app.auth,
+    limiter: app.kit.limiter,
+    log,
+  });
 
   if (!app.auth.isSetUp()) {
     const url = setupUrl(config.publicUrl, config.basePath, app.auth.setupTokens.issue());

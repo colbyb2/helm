@@ -85,6 +85,15 @@ export interface Comment {
   updatedAt: number;
 }
 
+export interface Attachment {
+  id: string;
+  filename: string;
+  mime: string;
+  size: number;
+  createdAt: number;
+  createdBy: Actor;
+}
+
 export interface TicketDetail extends TicketSummary {
   descriptionMd: string;
   createdBy: Actor;
@@ -92,6 +101,7 @@ export interface TicketDetail extends TicketSummary {
   relations: TicketRelation[];
   links: TicketLink[];
   comments: Comment[];
+  attachments: Attachment[];
 }
 
 export interface ActivityItem {

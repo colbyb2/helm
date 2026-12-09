@@ -1,6 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { KeyRound, LogOut, Monitor, Moon, Smartphone, Sun, Trash2 } from 'lucide-react';
+import {
+  ArchiveRestore,
+  KeyRound,
+  LogOut,
+  MessageSquare,
+  Monitor,
+  Moon,
+  RotateCcw,
+  Smartphone,
+  Sun,
+  Ticket,
+  Trash2,
+} from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ReauthCancelled, useReauth } from '@/components/auth/ReauthProvider';
@@ -21,7 +33,12 @@ import { api, errorMessage } from '@/lib/api';
 import { addPasskey, describeUserAgent, passkeysSupported } from '@/lib/auth';
 import { shortDate, timeAgo } from '@/lib/format';
 import { setTheme, useTheme } from '@/lib/theme';
-import type { SecurityOverview } from '../../../shared/schemas/auth.ts';
+import type { SecurityOverview } from '@shared/schemas/auth';
+import { TRASH_RETENTION_DAYS } from '@shared/constants';
+import { ColorDot } from '@/components/tickets/atoms';
+import { trashQuery, useBootstrap } from '@/lib/data';
+import { peekTicket } from '@/lib/nav';
+import { deleteProject, restoreTicket, updateProject } from '@/lib/ops';
 
 export const Route = createFileRoute('/_app/settings')({
   component: SettingsPage,
@@ -43,6 +60,8 @@ function SettingsPage() {
       <PageHeader title="Settings" />
       <div className="mx-auto flex max-w-2xl flex-col gap-10 px-5 py-8">
         <AppearanceSection />
+        <ArchivedProjectsSection />
+        <TrashSection />
         <PasskeysSection />
         <SessionsSection />
         <RecoverySection />
@@ -404,6 +423,181 @@ function SignOutSection() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </Section>
+  );
+}
+
+function ArchivedProjectsSection() {
+  const b = useBootstrap();
+  const archived = b?.projects.filter((p) => p.archivedAt) ?? [];
+  const reauth = useReauth();
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!archived.length) return null;
+
+  async function confirmDelete(e: FormEvent) {
+    e.preventDefault();
+    if (!deleting) return;
+    setBusy(true);
+    try {
+      await reauth(() => deleteProject(deleting, typed));
+      toast(`Deleted ${deleting} permanently`);
+      setDeleting(null);
+      setTyped('');
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Section
+      title="Archived projects"
+      description="Hidden from the sidebar and Focus. Unarchive any time."
+    >
+      {archived.map((p) => (
+        <Row key={p.id}>
+          <ColorDot color={p.color} />
+          <span className="min-w-0 flex-1 truncate">
+            {p.name} <span className="font-mono text-xs text-mist">{p.key}</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void updateProject(p.key, { archived: false })}
+          >
+            <ArchiveRestore /> Unarchive
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-danger hover:text-danger"
+            onClick={() => setDeleting(p.key)}
+          >
+            Delete…
+          </Button>
+        </Row>
+      ))}
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && (setDeleting(null), setTyped(''))}
+      >
+        <DialogContent className="sm:max-w-md">
+          <form onSubmit={confirmDelete} className="grid gap-4">
+            <DialogHeader>
+              <DialogTitle>Delete {deleting} permanently?</DialogTitle>
+              <DialogDescription>
+                Every ticket, comment, epic and attachment in this project is removed for good. This
+                can’t be undone and skips the Trash.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid gap-1.5">
+              <Label htmlFor="confirm-key">
+                Type <span className="font-mono">{deleting}</span> to confirm
+              </Label>
+              <Input
+                id="confirm-key"
+                autoFocus
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                className="font-mono uppercase"
+                autoComplete="off"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setDeleting(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={busy || typed.trim().toUpperCase() !== deleting}
+              >
+                Delete project
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </Section>
+  );
+}
+
+function TrashSection() {
+  const qc = useQueryClient();
+  const { data: items = [] } = useQuery(trashQuery);
+  const reauth = useReauth();
+  const restoreComment = useMutation({
+    mutationFn: (id: string) => api(`/api/trash/comment/${id}/restore`, { method: 'POST' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['trash'] });
+      void qc.invalidateQueries({ queryKey: ['ticket'] });
+      toast('Comment restored');
+    },
+    onError: reportError,
+  });
+  const empty = useMutation({
+    mutationFn: () => reauth(() => api('/api/trash', { method: 'DELETE' })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['trash'] });
+      toast('Trash emptied');
+    },
+    onError: reportError,
+  });
+
+  return (
+    <Section
+      title="Trash"
+      description={`Deleted tickets and comments are kept for ${TRASH_RETENTION_DAYS} days, then removed.`}
+      action={
+        items.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-danger hover:text-danger"
+            disabled={empty.isPending}
+            onClick={() => empty.mutate()}
+          >
+            Empty trash
+          </Button>
+        )
+      }
+    >
+      {items.length === 0 ? (
+        <p className="text-sm text-mist">Nothing in the trash.</p>
+      ) : (
+        items.map((item) => (
+          <Row key={`${item.kind}:${item.id}`}>
+            {item.kind === 'ticket' ? (
+              <Ticket size={15} className="shrink-0 text-mist" />
+            ) : (
+              <MessageSquare size={15} className="shrink-0 text-mist" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">
+                <span className="font-mono text-xs text-mist">{item.ticketKey}</span> {item.title}
+              </p>
+              <p className="text-xs text-mist">
+                {item.kind === 'comment' ? 'Comment · ' : ''}deleted {timeAgo(item.deletedAt)}
+              </p>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                if (item.kind === 'ticket') {
+                  await restoreTicket(item.ticketKey);
+                  peekTicket(item.ticketKey);
+                } else restoreComment.mutate(item.id);
+              }}
+            >
+              <RotateCcw /> Restore
+            </Button>
+          </Row>
+        ))
+      )}
     </Section>
   );
 }

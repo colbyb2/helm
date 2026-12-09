@@ -4,7 +4,7 @@ import {
   startAuthentication,
   startRegistration,
 } from '@simplewebauthn/browser';
-import type { AuthState } from '../../shared/schemas/auth.ts';
+import type { AuthState } from '@shared/schemas/auth';
 import { ApiError, api } from './api.ts';
 
 export const authStateQuery = queryOptions({

@@ -16,6 +16,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme}
       className="toaster group"
       position="bottom-right"
+      visibleToasts={3}
+      toastOptions={{
+        classNames: {
+          // Quiet, on-theme action buttons ("Undo", "Open") instead of sonner's light default.
+          actionButton:
+            'bg-transparent! text-brass! border! border-rigging-strong! hover:bg-brass-wash! font-medium!',
+          description: 'text-fog!',
+        },
+      }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

@@ -12,7 +12,7 @@ export interface AppEnv {
 
 /** An error with an HTTP status and a stable machine-readable code. */
 export class HttpError extends Error {
-  status: 400 | 401 | 403 | 404 | 409 | 429 | 500;
+  status: 400 | 401 | 403 | 404 | 409 | 413 | 416 | 429 | 500;
   code: string;
   extra?: Record<string, unknown>;
   constructor(

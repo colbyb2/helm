@@ -1,6 +1,6 @@
 # Helm — Technical Specification
 
-**Status:** v0.2 (Phases 0–2 complete) · **Last updated:** 2026-12-09 · **Companion to:** [PRD.md](./PRD.md)
+**Status:** v0.2 (Phases 0–3 complete) · **Last updated:** 2026-12-09 · **Companion to:** [PRD.md](./PRD.md)
 **License:** MIT · **Repo:** GitHub (CI on Actions, images on GHCR)
 
 ---
@@ -253,9 +253,17 @@ Single-user data is small, so we load generously and filter locally:
 - Reordering uses fractional keys generated on the client, so a drag sends a single `PATCH { status, sort_key }`.
 - **Freshness before live updates (v1):** refetch the active project index and Focus on window focus and every 30s while visible. **v1.1** adds an SSE `/events` stream that pushes `{type, ticketKey, projectId}` invalidation hints, and the client refetches the affected query. That's simple, with no complex merge logic.
 
+### 6.3.1 Implementation notes (Phase 3)
+
+- **One command registry** (`src/web/lib/commands.tsx`) feeds the ⌘K palette, the shortcut handler and the `?` sheet. Pickers (status, priority, epic, due, move) are one component used in popovers, the bulk-edit bar and the palette; number keys pick an option.
+- **UI state** that isn't server data (palette, selection, J/K order, last undo) lives in a tiny `useSyncExternalStore` store, so commands outside React can read and change it.
+- **Ordering:** a menu status change or a multi-line paste computes fractional keys on the client when the project's ticket list is cached, so the optimistic position matches the server's. Otherwise the server picks.
+- **Filters** are short URL params (`?status=todo,in_progress&priority=4&q=…`), applied client-side to the cached index.
+- **Deferred to Phase 5 polish:** `@WEB-42` ticket-reference chips in the editor, list virtualization over ~300 rows, and syntax highlighting in code blocks.
+
 ### 6.4 Performance budget
 
-- Initial JS ≤ **200 KB gzipped**. The editor (Tiptap), dnd-kit, and the settings pages are lazy-loaded chunks.
+- Initial JS ≤ **200 KB gzipped**. The editor (Tiptap), dnd-kit, and the settings pages are lazy-loaded chunks. Measured (Phase 3): ~180 KB JS + 11 KB CSS on first load; the editor chunk (~160 KB) loads the first time a ticket opens, and is prefetched on hover.
 - Hashed assets served with `Cache-Control: immutable, max-age=1y`. `index.html` is `no-cache`.
 - Lists over ~300 rows are virtualized (`@tanstack/react-virtual`).
 - Animations stick to transform/opacity only.
@@ -421,10 +429,11 @@ POST   /api/tickets/bulk                   # bulk status/priority/epic, all-or-n
 POST   /api/tickets/:key/move              # cross-project; old key stays as an alias
 POST   /api/tickets/:key/restore
 POST   /api/tickets/:key/comments          PATCH|DELETE /api/comments/:id
-POST   /api/tickets/:key/attachments       # multipart, streamed to disk (Phase 3)
+POST   /api/tickets/:key/attachments?filename=   # raw body (not multipart), streamed to disk
+DELETE /api/attachments/:id
 POST   /api/tickets/:key/relations         DELETE /api/relations/:id
 POST   /api/tickets/:key/links             DELETE /api/links/:id
-GET    /api/activity?ticket=&project=&agentsOnly=&cursor=
+GET    /api/activity?ticket=&project=&agentsOnly=&actor=&cursor=
 GET    /api/trash         POST /api/trash/:kind/:id/restore     DELETE /api/trash (step-up)
 /api/security (passkeys, sessions, recovery codes, password)    /api/tokens (Phase 4)
 ```
@@ -436,9 +445,10 @@ Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and
 ## 11. Attachments & Files
 
 - Layout: `/data/attachments/ab/cd/<uuid>` (sharded by ID prefix). The original filename lives in the DB only.
-- Uploads stream to a temp file, compute SHA-256 and size during the stream, then are atomically renamed into place before the DB row is committed. If the transaction fails, the file is removed.
+- Uploads send the file's raw bytes (`Content-Type` = its type, name in `?filename=`), so no multipart parser is needed. They stream to `<attachments>/.tmp/`, computing SHA-256 and size on the way; the size cap applies to bytes actually received. The file is renamed into place inside the transaction that records it; if recording fails, the file is removed.
+- A daily sweep (after the trash purge) forgets attachments deleted over 30 days ago and deletes files no row points at (purged tickets, deleted projects, interrupted uploads). Files younger than a day are skipped, so in-flight uploads are safe.
 - Serving: `GET <base>/files/:id` with a session cookie, or `?sig=&exp=` for signed agent URLs.
-  - `Content-Type` comes from the stored MIME type. Only image types and PDFs are `inline`; everything else is `attachment`. `X-Content-Type-Options: nosniff`, and SVG/HTML are always downloads.
+  - Only PNG/JPEG/GIF/WebP and PDF are served `inline` with their type; everything else (SVG and HTML included) is served as `application/octet-stream` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
   - Supports `Range` for large files and PDFs.
 - Images pasted into the editor upload immediately and are referenced in Markdown as `![name](attachment:<id>)`. The UI rewrites these to real URLs, and agents see stable references.
 - Deleting an attachment soft-deletes the row. The purge job removes the file after 30 days.
@@ -548,7 +558,7 @@ Focused where bugs would hurt:
 | **0. Foundations** ✅   | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)                           |
 | **1. Auth** ✅          | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending) |
 | **2. Core domain** ✅   | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
-| **3. UI**               | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
+| **3. UI** ✅            | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
 | **4. MCP + tokens**     | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
 | **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                                                     |
 | **v1.1**                | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                                         |
