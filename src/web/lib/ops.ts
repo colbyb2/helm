@@ -1,7 +1,7 @@
 import type { QueryKey } from '@tanstack/react-query';
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { toast } from 'sonner';
-import { PRIORITY_LABELS, STATUS_LABELS, type Priority } from '@shared/constants';
+import { PRIORITY_LABELS, STATUS_LABELS, type EpicState, type Priority } from '@shared/constants';
 import type {
   AddCommentInput,
   AddLinkInput,
@@ -356,6 +356,34 @@ export const createEpic = (projectKey: string, input: CreateEpicInput) =>
 
 export const updateEpic = (id: string, input: UpdateEpicInput) =>
   call(() => api<Epic>(`/api/epics/${id}`, { method: 'PATCH', body: input }), refreshBootstrap);
+
+/** Changes an epic's state (complete, archive, restore) and offers Undo. */
+export async function setEpicState(epic: Pick<Epic, 'id' | 'title' | 'state'>, state: EpicState) {
+  const prev = epic.state;
+  if (prev === state) return;
+  const ok = await updateEpic(epic.id, { state });
+  if (ok === undefined) return;
+  const verb =
+    state === 'completed'
+      ? 'Completed'
+      : state === 'archived'
+        ? 'Archived'
+        : prev === 'archived'
+          ? 'Restored'
+          : 'Reopened';
+  offerUndo(`${verb} “${epic.title}”`, () => void updateEpic(epic.id, { state: prev }));
+}
+
+/** Archives or unarchives a project and offers Undo. */
+export async function setProjectArchived(key: string, archived: boolean) {
+  const ok = await updateProject(key, { archived });
+  if (ok === undefined) return false;
+  offerUndo(
+    archived ? `Archived ${key}` : `Unarchived ${key}`,
+    () => void updateProject(key, { archived: !archived }),
+  );
+  return true;
+}
 
 export const deleteEpic = (id: string) =>
   call(

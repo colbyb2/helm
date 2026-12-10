@@ -1,25 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { Check, ChevronDown, Pencil, Trash2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { cn } from 'cn';
+import { Archive, ArchiveRestore, CircleCheck, RotateCcw } from 'lucide-react';
 import { MarkdownEditor } from '@/components/editor';
 import { PageHeader } from '@/components/PageHeader';
 import { ColorDot, colorVar } from '@/components/tickets/atoms';
 import { TicketsView } from '@/components/tickets/TicketsView';
 import { ViewActions } from '@/components/tickets/ViewToggle';
+import { EpicMenu, EpicStateBadge } from '@/components/epics/EpicActions';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { ticketsQuery, useEpic, useProject } from '@/lib/data';
 import { parseViewSearch, type ViewSearch } from '@/lib/filters';
-import { goTo } from '@/lib/nav';
-import { deleteEpic, updateEpic } from '@/lib/ops';
-import { setUi } from '@/lib/ui-store';
+import { setEpicState, updateEpic } from '@/lib/ops';
 import { MissingProject } from '@/components/tickets/MissingProject';
 import type { Epic } from '@shared/types';
 
@@ -30,12 +22,6 @@ export const Route = createFileRoute('/_app/p/$key/e/$epicId')({
   },
   component: EpicPage,
 });
-
-const STATE_LABELS: Record<Epic['state'], string> = {
-  active: 'Active',
-  completed: 'Completed',
-  archived: 'Archived',
-};
 
 function EpicPage() {
   const { key: rawKey, epicId } = Route.useParams();
@@ -78,7 +64,7 @@ function EpicPage() {
         title={
           <>
             <Link
-              to="/p/$key"
+              to="/p/$key/overview"
               params={{ key }}
               className="flex min-w-0 items-center gap-2 font-normal text-fog hover:text-chart"
             >
@@ -88,6 +74,7 @@ function EpicPage() {
             <span className="text-mist">/</span>
             <ColorDot color={epic.color} />
             <span className="truncate">{epic.title}</span>
+            <EpicStateBadge state={epic.state} />
           </>
         }
         actions={
@@ -102,6 +89,7 @@ function EpicPage() {
           </>
         }
       />
+      <EpicStateBanner epic={epic} />
       <div className="border-b border-rigging px-5 py-4">
         <div className="flex items-center gap-3">
           <div
@@ -120,11 +108,18 @@ function EpicPage() {
           <span className="text-sm text-fog tabular-nums">
             {epic.progress.done} of {epic.progress.total} done
           </span>
-          {epic.state !== 'active' && (
-            <span className="rounded bg-deck px-1.5 py-0.5 text-xs text-fog">
-              {STATE_LABELS[epic.state]}
-            </span>
-          )}
+          {epic.state === 'active' &&
+            epic.progress.total > 0 &&
+            epic.progress.done === epic.progress.total && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-brass"
+                onClick={() => void setEpicState(epic, 'completed')}
+              >
+                <CircleCheck /> Mark epic complete
+              </Button>
+            )}
         </div>
         <EpicDescription epic={epic} />
       </div>
@@ -180,44 +175,43 @@ function EpicDescription({ epic }: { epic: Epic }) {
   );
 }
 
-function EpicMenu({ epic, projectKey }: { epic: Epic; projectKey: string }) {
+/** Says what a completed or archived epic means, with the way back. */
+function EpicStateBanner({ epic }: { epic: Epic }) {
+  if (epic.state === 'active') return null;
+  const archived = epic.state === 'archived';
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="text-fog">
-          {STATE_LABELS[epic.state]} <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {(['active', 'completed', 'archived'] as const).map((s) => (
-          <DropdownMenuItem key={s} onSelect={() => void updateEpic(epic.id, { state: s })}>
-            {STATE_LABELS[s]}
-            {epic.state === s && <Check className="ml-auto text-brass" />}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => setUi({ epicDialog: { open: true, epicId: epic.id } })}>
-          <Pencil /> Edit…
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          onSelect={async () => {
-            if (
-              !confirm(
-                `Delete the epic “${epic.title}”? Its tickets stay in the project, without an epic.`,
-              )
-            )
-              return;
-            const ok = await deleteEpic(epic.id);
-            if (ok !== undefined) {
-              toast(`Deleted epic “${epic.title}”`);
-              goTo('/p/$key', { key: projectKey });
-            }
-          }}
-        >
-          <Trash2 /> Delete epic
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div
+      className={cn(
+        'flex items-center gap-2 border-b border-rigging px-5 py-2 text-sm',
+        archived ? 'bg-brass-wash' : 'bg-hull',
+      )}
+    >
+      {archived ? (
+        <Archive size={14} className="shrink-0 text-brass" />
+      ) : (
+        <CircleCheck size={14} className="shrink-0 text-fog" />
+      )}
+      <span>
+        {archived
+          ? 'This epic is archived. It’s hidden from the sidebar and epic pickers.'
+          : 'This epic is complete. It’s hidden from the sidebar.'}
+      </span>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="ml-auto"
+        onClick={() => void setEpicState(epic, 'active')}
+      >
+        {archived ? (
+          <>
+            <ArchiveRestore /> Restore
+          </>
+        ) : (
+          <>
+            <RotateCcw /> Reopen
+          </>
+        )}
+      </Button>
+    </div>
   );
 }

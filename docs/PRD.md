@@ -106,6 +106,12 @@ Project ── Docs (Markdown docs and uploaded files; v1.1, see PROJECT_DOCS.md
 - Projects and epics are **archived**, not deleted, from the UI. Hard delete requires typing the project key to confirm.
 - Deleted tickets and comments go to a **Trash** and are kept for 30 days, then purged. This guards against agent mistakes.
 
+### 4.5 Lifecycle and the project Overview
+
+- Each project has an **Overview** tab (beside Tickets and Docs) showing its description, ticket counts by status, and every epic grouped as Active, Completed and Archived. Archived epics are collapsed but always reachable from there, with a one-click **Restore**.
+- Epic and project state changes are explicit verbs in a "…" menu (Mark as complete, Reopen, Archive, Restore; Archive project, Unarchive project). Every state change offers **Undo**.
+- Completed and archived epics leave the sidebar. The sidebar shows a "N completed or archived…" link under the open project and an "N archived projects" link to Settings.
+
 ---
 
 ## 5. Web UI

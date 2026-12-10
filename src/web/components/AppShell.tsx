@@ -7,7 +7,6 @@ import {
   Crosshair,
   Menu,
   MoreHorizontal,
-  Pencil,
   Plus,
   Search,
   Settings,
@@ -22,16 +21,15 @@ import { ShortcutsHelp } from '@/components/global/ShortcutsHelp';
 import { useGlobalShortcuts } from '@/components/global/useShortcuts';
 import { ColorDot } from '@/components/tickets/atoms';
 import { TicketView } from '@/components/tickets/TicketView';
+import { ProjectMenuItems } from '@/components/projects/ProjectMenuItems';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useBootstrap, useProjects } from '@/lib/data';
-import { goTo, peekTicket } from '@/lib/nav';
-import { updateProject } from '@/lib/ops';
+import { peekTicket } from '@/lib/nav';
+import type { Project } from '@shared/types';
 import { openPalette, setUi } from '@/lib/ui-store';
 import { HelmMark } from './HelmMark.tsx';
 
@@ -181,6 +179,7 @@ function ProjectNav({ pathname }: { pathname: string }) {
   const projects = useProjects();
   const b = useBootstrap();
   const activeKey = /\/p\/([^/]+)/.exec(pathname)?.[1]?.toUpperCase();
+  const archivedProjects = b?.projects.filter((p) => p.archivedAt).length ?? 0;
 
   return (
     <div className="mt-4 flex min-h-0 flex-1 flex-col">
@@ -231,7 +230,7 @@ function ProjectNav({ pathname }: { pathname: string }) {
                     {open || ''}
                   </span>
                 </Link>
-                <ProjectMenu projectKey={p.key} />
+                <ProjectMenu project={p} />
               </div>
               {epics.map((e) => (
                 <Link
@@ -248,55 +247,55 @@ function ProjectNav({ pathname }: { pathname: string }) {
                   </span>
                 </Link>
               ))}
+              {activeKey === p.key && hiddenEpics(b?.epics ?? [], p.id) > 0 && (
+                <Link
+                  to="/p/$key/overview"
+                  params={{ key: p.key }}
+                  search={{ archived: '1' }}
+                  className="ml-4 flex h-7 items-center rounded-md pl-2.5 text-[12px] text-mist hover:bg-deck hover:text-fog"
+                >
+                  {hiddenEpics(b?.epics ?? [], p.id)} completed or archived…
+                </Link>
+              )}
             </div>
           );
         })}
+        {archivedProjects > 0 && (
+          <Link
+            to="/settings"
+            hash="archived-projects"
+            className="mt-2 flex h-7 items-center gap-2 rounded-md px-2.5 text-[12px] text-mist hover:bg-deck hover:text-fog"
+          >
+            <Archive size={12} /> {archivedProjects} archived project
+            {archivedProjects === 1 ? '' : 's'}
+          </Link>
+        )}
       </nav>
     </div>
   );
 }
 
-function ProjectMenu({ projectKey }: { projectKey: string }) {
+function ProjectMenu({ project }: { project: Project }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`${projectKey} options`}
+          aria-label={`${project.key} options`}
           className="absolute top-1 right-1 grid size-6 place-items-center rounded text-mist opacity-0 group-hover/project:opacity-100 hover:bg-rigging hover:text-chart focus-visible:opacity-100 data-[state=open]:opacity-100"
         >
           <MoreHorizontal size={14} />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="right">
-        <DropdownMenuItem onSelect={() => setUi({ epicDialog: { open: true, projectKey } })}>
-          <Plus /> New epic
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setUi({ editProject: projectKey })}>
-          <Pencil /> Edit project…
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={async () => {
-            const ok = await updateProject(projectKey, { archived: true });
-            if (ok) {
-              goTo('/');
-              toast(`Archived ${projectKey}`, {
-                description: 'Find it in Settings → Projects.',
-                action: {
-                  label: 'Undo',
-                  onClick: () => void updateProject(projectKey, { archived: false }),
-                },
-              });
-            }
-          }}
-        >
-          <Archive /> Archive
-        </DropdownMenuItem>
+        <ProjectMenuItems project={project} showOverview />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
+
+const hiddenEpics = (epics: { projectId: string; state: string }[], projectId: string) =>
+  epics.filter((e) => e.projectId === projectId && e.state !== 'active').length;
 
 function NavItem({
   to,

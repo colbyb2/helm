@@ -1,6 +1,6 @@
 import { Archive } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { updateProject } from '@/lib/ops';
+import { setProjectArchived } from '@/lib/ops';
 
 export function ArchivedBanner({ projectKey }: { projectKey: string }) {
   return (
@@ -11,7 +11,7 @@ export function ArchivedBanner({ projectKey }: { projectKey: string }) {
         variant="ghost"
         size="sm"
         className="ml-auto"
-        onClick={() => void updateProject(projectKey, { archived: false })}
+        onClick={() => void setProjectArchived(projectKey, false)}
       >
         Unarchive
       </Button>

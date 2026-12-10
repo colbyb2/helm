@@ -424,6 +424,7 @@ function ArchivedProjectsSection() {
 
   return (
     <Section
+      id="archived-projects"
       title="Archived projects"
       description="Hidden from the sidebar and Focus. Unarchive any time."
     >

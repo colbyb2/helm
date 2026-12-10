@@ -197,6 +197,37 @@ test('epics: create, assign, progress', async ({ page }) => {
   await page.getByRole('option', { name: /Done/ }).click();
   await expect(page.getByText('1 of 1 done')).toBeVisible();
   await shot(page, 'p3-08-epic');
+
+  // Lifecycle: complete → archive → find it on the Overview → restore
+  const sidebar = page.getByRole('navigation', { name: 'Projects' });
+  await expect(sidebar.getByRole('link', { name: /Launch/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Mark epic complete' }).click();
+  await expect(page.getByText('This epic is complete.')).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: /Launch/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Epic options: Launch' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(page.getByText('This epic is archived.')).toBeVisible();
+
+  await sidebar.getByRole('link', { name: '1 completed or archived…' }).click();
+  await expect(page).toHaveURL(/\/p\/WEB\/overview/);
+  const row = page.getByTestId('epic-row').filter({ hasText: 'Launch' });
+  await expect(page.getByRole('button', { name: 'Archived · 1' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await shot(page, 'p3-08b-overview');
+  await row.getByRole('button', { name: 'Restore' }).click();
+  await expect(page.getByText('Active · 1')).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: /Launch/ })).toBeVisible();
+
+  // Project archive from the Overview menu, then unarchive from its banner
+  await page.getByRole('button', { name: 'Project options' }).click();
+  await page.getByRole('menuitem', { name: 'Archive project' }).click();
+  await expect(page.getByText('This project is archived.')).toBeVisible();
+  await expect(sidebar.getByRole('link', { name: '1 archived project' })).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Unarchive' }).click();
+  await expect(page.getByText('This project is archived.')).toHaveCount(0);
 });
 
 test('mobile: drawer, board scroll, full-screen peek', async ({ page }) => {

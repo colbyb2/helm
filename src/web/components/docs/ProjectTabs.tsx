@@ -1,14 +1,14 @@
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { FileText, SquareKanban } from 'lucide-react';
+import { FileText, LayoutDashboard, SquareKanban } from 'lucide-react';
 
-/** Tickets | Docs, beside a project's name in its header. */
+/** Overview | Tickets | Docs, beside a project's name in its header. */
 export function ProjectTabs({
   projectKey,
   active,
 }: {
   projectKey: string;
-  active: 'tickets' | 'docs';
+  active: 'overview' | 'tickets' | 'docs';
 }) {
   const tab = (on: boolean) =>
     cn(
@@ -20,6 +20,16 @@ export function ProjectTabs({
       aria-label="Project sections"
       className="inline-flex shrink-0 rounded-md border border-rigging p-0.5"
     >
+      <Link
+        to="/p/$key/overview"
+        params={{ key: projectKey }}
+        aria-label="Overview"
+        aria-current={active === 'overview' ? 'page' : undefined}
+        className={tab(active === 'overview')}
+      >
+        <LayoutDashboard size={13} />
+        <span className="hidden @2xl:inline">Overview</span>
+      </Link>
       <Link
         to="/p/$key"
         params={{ key: projectKey }}
