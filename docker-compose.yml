@@ -1,17 +1,18 @@
 services:
   helm:
-    image: ghcr.io/colbyb2/helm:latest
+    image: ghcr.io/colbyb2/helm:latest # pin a version (e.g. :1.0.0) for predictable upgrades
     build: .
     restart: unless-stopped
     # Listen on localhost only; your reverse proxy (e.g. Caddy) handles HTTPS.
     ports:
       - '127.0.0.1:3100:3100'
     environment:
-      # The full public URL, including the path Helm is served under.
-      HELM_PUBLIC_URL: https://admin.example.com/helm
-      # Optional: widen the login cookie to the whole host so Helm's login
-      # can protect other apps on the same domain (see Caddyfile.example).
-      # HELM_COOKIE_PATH: /
+      # The full public URL. A subdomain is simplest; a path also works
+      # (e.g. https://admin.example.com/helm — see Caddyfile.example).
+      HELM_PUBLIC_URL: https://helm.example.com
+      # If your proxy reaches Helm over a Docker network rather than localhost,
+      # trust that network so login rate limits see real client IPs:
+      # HELM_TRUST_PROXY: 172.18.0.0/16
     volumes:
       # Everything Helm stores lives here: database, attachments, backups.
       # Create it first so it's owned by the container user: mkdir data && sudo chown 1000:1000 data

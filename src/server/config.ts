@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
+import { proxyMatcher } from './http/proxies.ts';
 
 const EnvSchema = z.object({
   HELM_PUBLIC_URL: z.url({ protocol: /^https?$/ }),
@@ -59,9 +60,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     maxUploadBytes: Math.floor(e.HELM_MAX_UPLOAD_MB * 1024 * 1024),
     sessionDays: e.HELM_SESSION_DAYS,
     tokenRateLimitPerMin: e.HELM_TOKEN_RATE_LIMIT,
-    trustedProxies: e.HELM_TRUST_PROXY.split(',')
-      .map((s) => s.trim())
-      .filter(Boolean),
+    trustedProxies: proxyMatcher(
+      e.HELM_TRUST_PROXY.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
     logLevel: e.HELM_LOG_LEVEL,
     logPretty: e.HELM_LOG_PRETTY,
   };

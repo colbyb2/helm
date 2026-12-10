@@ -50,23 +50,23 @@ const stripV4Mapped = (ip: string) => (ip.startsWith('::ffff:') ? ip.slice(7) : 
 
 /**
  * The real client IP. X-Forwarded-For is only trusted when the direct peer
- * is a configured proxy (Caddy on localhost); we then walk the chain from the
+ * is a configured proxy (address or CIDR range); we then walk the chain from the
  * right, skipping trusted hops, so a client can't spoof its address.
  */
-export function clientIp(c: Context, trustedProxies: string[]): string {
+export function clientIp(c: Context, isTrusted: (ip: string) => boolean): string {
   let remote = 'unknown';
   try {
     remote = stripV4Mapped(getConnInfo(c).remote.address ?? 'unknown');
   } catch {
     // app.request() in tests has no socket
   }
-  if (!trustedProxies.includes(remote)) return remote;
+  if (!isTrusted(remote)) return remote;
   const chain = (c.req.header('x-forwarded-for') ?? '')
     .split(',')
     .map((s) => stripV4Mapped(s.trim()))
     .filter(Boolean);
   for (let i = chain.length - 1; i >= 0; i--) {
-    if (!trustedProxies.includes(chain[i]!)) return chain[i]!;
+    if (!isTrusted(chain[i]!)) return chain[i]!;
   }
   return remote;
 }

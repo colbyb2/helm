@@ -517,7 +517,7 @@ All via environment variables, validated at boot (Zod). Helm fails fast with cle
 | `HELM_MAX_UPLOAD_MB`    | `50`                                             |                                                                         |
 | `HELM_SESSION_DAYS`     | `30`                                             |                                                                         |
 | `HELM_TOKEN_RATE_LIMIT` | `600` per min                                    |                                                                         |
-| `HELM_TRUST_PROXY`      | `127.0.0.1`                                      | for correct client IPs from `X-Forwarded-For`                           |
+| `HELM_TRUST_PROXY`      | `127.0.0.1,::1`                                  | addresses or CIDR ranges whose `X-Forwarded-For` is trusted             |
 | `HELM_LOG_LEVEL`        | `info`                                           |                                                                         |
 
 ---
@@ -550,7 +550,7 @@ services:
 - **Boot:** load config → open DB → apply pending migrations (in a transaction, after an automatic `VACUUM INTO pre-migrate-<version>.db` snapshot) → start jobs → listen.
 - **Upgrade:** `docker compose pull && docker compose up -d`. Downtime is a couple of seconds, which is acceptable for single-user use.
 - **Graceful shutdown:** on SIGTERM, stop accepting connections, let in-flight requests finish (5s cap), close the DB.
-- **CLI:** `docker compose exec helm helm <setup|reset-auth|backup|healthcheck|tokens|tokens revoke <id>>`.
+- **CLI:** `docker compose exec helm helm <setup|reset-auth|backup [--keep N]|healthcheck|tokens|tokens revoke <id>>`.
 
 ---
 

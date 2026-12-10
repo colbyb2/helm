@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAuthService } from './auth/service.ts';
 import { setupUrl } from './auth/setup-token.ts';
@@ -93,8 +93,13 @@ const commands: Record<string, { help: string; run: () => void | Promise<void> }
     },
   },
   backup: {
-    help: 'Write a consistent snapshot of the database to <data>/backups/',
+    help: 'Write a consistent snapshot of the database to <data>/backups/ (--keep N prunes older ones)',
     run() {
+      const keepArg = process.argv.indexOf('--keep');
+      const keep = keepArg === -1 ? undefined : Number(process.argv[keepArg + 1]);
+      if (keep !== undefined && (!Number.isInteger(keep) || keep < 1)) {
+        throw new Error('--keep needs a whole number of snapshots to keep, e.g. --keep 14');
+      }
       const config = loadConfig();
       const { sqlite } = createDb(config.dbPath);
       mkdirSync(config.backupsDir, { recursive: true });
@@ -103,6 +108,15 @@ const commands: Record<string, { help: string; run: () => void | Promise<void> }
       sqlite.prepare('VACUUM INTO ?').run(file);
       sqlite.close();
       console.log(`Backup written to ${file}`);
+      if (keep !== undefined) {
+        // Timestamped names sort chronologically.
+        const old = readdirSync(config.backupsDir)
+          .filter((f) => /^helm-.+\.db$/.test(f))
+          .sort()
+          .slice(0, -keep);
+        for (const f of old) rmSync(join(config.backupsDir, f));
+        if (old.length) console.log(`Removed ${old.length} older snapshot(s)`);
+      }
     },
   },
   healthcheck: {

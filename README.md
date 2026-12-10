@@ -25,7 +25,7 @@ mkdir data && sudo chown 1000:1000 data
 docker compose up -d
 ```
 
-Point your reverse proxy at `127.0.0.1:3100` without stripping the path prefix. See [Caddyfile.example](Caddyfile.example).
+Point your reverse proxy at `127.0.0.1:3100`. Helm works best on its own subdomain (`https://helm.example.com`); it can also live under a path (`https://example.com/helm`), in which case don't strip the prefix. See [Caddyfile.example](Caddyfile.example). Helm has its own login and agents connect with API tokens, so don't put another auth gate in front of it.
 
 On first start, Helm prints a one-time setup link in its logs (`docker compose logs helm`), or you can ask for one with `docker compose exec helm helm setup`. Open it to choose a password, link an authenticator app, and save your recovery codes. You can add a passkey afterwards in Settings.
 
@@ -39,20 +39,21 @@ Database migrations run automatically at startup. A snapshot is saved to `data/b
 
 ### Protecting other apps with Helm's login
 
-Helm can act as the login for other tools on the same host. Set `HELM_COOKIE_PATH=/`, then put Caddy's `forward_auth` in front of the other app. Signed-out visitors are sent to Helm's login and then back to where they were going. See the commented section of [Caddyfile.example](Caddyfile.example).
+When Helm is served under a path, it can act as the login for other tools on the same host. Set `HELM_COOKIE_PATH=/`, then put Caddy's `forward_auth` in front of the other app. Signed-out visitors are sent to Helm's login and then back to where they were going. See the commented section of [Caddyfile.example](Caddyfile.example).
 
 ### Configuration
 
-| Variable                | Default       | Description                                                               |
-| ----------------------- | ------------- | ------------------------------------------------------------------------- |
-| `HELM_PUBLIC_URL`       | required      | Full public URL including any path, e.g. `https://admin.example.com/helm` |
-| `HELM_PORT`             | `3100`        | Port to listen on                                                         |
-| `HELM_DATA_DIR`         | `/data`       | Database, attachments, and backups                                        |
-| `HELM_COOKIE_PATH`      | the base path | Set to `/` to let Helm's login protect other apps on the same host        |
-| `HELM_MAX_UPLOAD_MB`    | `50`          | Maximum attachment size                                                   |
-| `HELM_SESSION_DAYS`     | `30`          | Sliding session lifetime                                                  |
-| `HELM_TOKEN_RATE_LIMIT` | `600`         | Requests per minute allowed for each API token                            |
-| `HELM_LOG_LEVEL`        | `info`        | `debug`, `info`, `warn`, `error`                                          |
+| Variable                | Default         | Description                                                                                                 |
+| ----------------------- | --------------- | ----------------------------------------------------------------------------------------------------------- |
+| `HELM_PUBLIC_URL`       | required        | Full public URL including any path, e.g. `https://helm.example.com`                                         |
+| `HELM_PORT`             | `3100`          | Port to listen on                                                                                           |
+| `HELM_DATA_DIR`         | `/data`         | Database, attachments, and backups                                                                          |
+| `HELM_COOKIE_PATH`      | the base path   | Set to `/` to let Helm's login protect other apps on the same host                                          |
+| `HELM_MAX_UPLOAD_MB`    | `50`            | Maximum attachment size                                                                                     |
+| `HELM_SESSION_DAYS`     | `30`            | Sliding session lifetime                                                                                    |
+| `HELM_TOKEN_RATE_LIMIT` | `600`           | Requests per minute allowed for each API token                                                              |
+| `HELM_TRUST_PROXY`      | `127.0.0.1,::1` | Proxies whose `X-Forwarded-For` is trusted: addresses or CIDR ranges, e.g. a Docker network `172.18.0.0/16` |
+| `HELM_LOG_LEVEL`        | `info`          | `debug`, `info`, `warn`, `error`                                                                            |
 
 ### Connecting agents
 
@@ -60,7 +61,7 @@ In Helm, open **Settings → API tokens** and create a token for each agent (e.g
 
 ```bash
 # Claude Code
-claude mcp add --scope user --transport http helm https://admin.example.com/helm/mcp \
+claude mcp add --scope user --transport http helm https://helm.example.com/mcp \
   --header "Authorization: Bearer helm_…"
 ```
 
@@ -77,10 +78,11 @@ Open Helm in Safari (iOS) or Chrome (Android), then choose **Share → Add to Ho
 Everything lives in the data folder. For a consistent database snapshot at any time:
 
 ```bash
-docker compose exec helm helm backup
+docker compose exec helm helm backup            # keep every snapshot
+docker compose exec helm helm backup --keep 14  # keep only the newest 14
 ```
 
-Then back up the whole `data/` folder with your usual tool (restic, rsync, etc.).
+Snapshots land in `data/backups/`. Run it nightly from cron, then back up `data/backups/`, `data/attachments/` and `data/secret` with your usual tool (restic, rsync, etc.). Don't copy the live `helm.db` while Helm is running; use a snapshot.
 
 ## Development
 
