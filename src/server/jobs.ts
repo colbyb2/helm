@@ -33,7 +33,7 @@ export function startJobs(
       everyMs: 24 * HOUR,
       run: () => {
         const n = purgeTrash(Ctx.owner(deps), { olderThanRetention: true });
-        if (n.tickets || n.comments) log.info(n, 'purged trash older than 30 days');
+        if (n.tickets || n.comments || n.documents) log.info(n, 'purged trash older than 30 days');
         // After purging, so files of just-purged tickets go too.
         const swept = sweepAttachments(Ctx.owner(deps), deps.attachmentsDir);
         if (swept.rows || swept.files) log.info(swept, 'cleaned up attachment storage');

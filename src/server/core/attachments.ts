@@ -3,10 +3,10 @@ import { dirname, join, relative } from 'node:path';
 import { and, asc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { TRASH_RETENTION_DAYS } from '../../shared/constants.ts';
 import type { Attachment } from '../../shared/types.ts';
-import { attachments, tickets } from '../db/schema.ts';
+import { attachments, documents, tickets } from '../db/schema.ts';
 import { newId } from '../lib/crypto.ts';
 import { recordActivity } from './activity.ts';
-import { notFound, type Ctx } from './context.ts';
+import { invalid, notFound, type Ctx } from './context.ts';
 import { ticketRowByKey, touchTicket } from './tickets.ts';
 
 const DAY = 24 * 60 * 60_000;
@@ -47,28 +47,37 @@ export function listAttachments(ctx: Ctx, ticketId: string): Attachment[] {
     .map(toAttachment);
 }
 
+export interface UploadedFile {
+  filename: string;
+  mime: string;
+  size: number;
+  sha256: string;
+  /** Where the HTTP/MCP adapter streamed the bytes (inside the attachments dir). */
+  tempPath: string;
+}
+
 /**
- * Registers an uploaded file. The adapter has already streamed it to
- * `tempPath` (in the attachments dir, same filesystem) and measured it;
- * here it's moved into place and recorded in one step. If recording fails
- * the file is removed, so storage never holds unreferenced uploads.
+ * Records an uploaded file and moves it into place, in one transaction.
+ * `owner` runs first inside that transaction (lookups, related writes) and
+ * says what the file belongs to. If anything fails the file is removed, so
+ * storage never holds unreferenced uploads.
  */
-export function addAttachment(
+export function storeAttachment(
   ctx: Ctx,
-  ticketKey: string,
-  file: { filename: string; mime: string; size: number; sha256: string; tempPath: string },
+  file: UploadedFile,
   dir: string,
+  owner: () => { ticketId: string } | { documentId: string },
 ): Attachment {
-  ctx.require('write');
   const id = newId();
   const storagePath = storagePathFor(id);
   const dest = join(dir, storagePath);
   try {
     return ctx.tx(() => {
-      const ticket = ticketRowByKey(ctx, ticketKey);
+      const belongsTo = owner();
       const row = {
         id,
-        ticketId: ticket.id,
+        ticketId: 'ticketId' in belongsTo ? belongsTo.ticketId : null,
+        documentId: 'documentId' in belongsTo ? belongsTo.documentId : null,
         commentId: null,
         filename: file.filename,
         mime: file.mime,
@@ -80,15 +89,6 @@ export function addAttachment(
         deletedAt: null,
       };
       ctx.db.insert(attachments).values(row).run();
-      touchTicket(ctx, ticket.id);
-      recordActivity(ctx, {
-        projectId: ticket.projectId,
-        epicId: ticket.epicId,
-        ticketId: ticket.id,
-        action: 'attachment.added',
-        changes: { filename: [null, file.filename] },
-      });
-      ctx.emit({ type: 'attachment.added', projectId: ticket.projectId, ticketKey: ticket.key });
       mkdirSync(dirname(dest), { recursive: true });
       renameSync(file.tempPath, dest);
       return toAttachment(row);
@@ -100,16 +100,57 @@ export function addAttachment(
   }
 }
 
-/** The row behind a download, if the caller may see its ticket. */
+/** Attaches an uploaded file to a ticket. */
+export function addAttachment(
+  ctx: Ctx,
+  ticketKey: string,
+  file: UploadedFile,
+  dir: string,
+): Attachment {
+  ctx.require('write');
+  return storeAttachment(ctx, file, dir, () => {
+    const ticket = ticketRowByKey(ctx, ticketKey);
+    touchTicket(ctx, ticket.id);
+    recordActivity(ctx, {
+      projectId: ticket.projectId,
+      epicId: ticket.epicId,
+      ticketId: ticket.id,
+      action: 'attachment.added',
+      changes: { filename: [null, file.filename] },
+    });
+    ctx.emit({ type: 'attachment.added', projectId: ticket.projectId, ticketKey: ticket.key });
+    return { ticketId: ticket.id };
+  });
+}
+
+/**
+ * The row behind a download, if the caller may see what it belongs to
+ * (a ticket or a document, neither of them in the Trash).
+ */
 export function attachmentForDownload(ctx: Ctx, id: string) {
   ctx.require('read');
   const row = ctx.db
-    .select({ a: attachments, projectId: tickets.projectId, ticketDeleted: tickets.deletedAt })
+    .select({
+      a: attachments,
+      ticketProject: tickets.projectId,
+      ticketDeleted: tickets.deletedAt,
+      docProject: documents.projectId,
+      docDeleted: documents.deletedAt,
+    })
     .from(attachments)
-    .innerJoin(tickets, eq(tickets.id, attachments.ticketId))
+    .leftJoin(tickets, eq(tickets.id, attachments.ticketId))
+    .leftJoin(documents, eq(documents.id, attachments.documentId))
     .where(eq(attachments.id, id))
     .get();
-  if (!row || row.a.deletedAt || row.ticketDeleted || !ctx.canSeeProject(row.projectId))
+  const projectId = row?.ticketProject ?? row?.docProject;
+  if (
+    !row ||
+    !projectId ||
+    row.a.deletedAt ||
+    row.ticketDeleted ||
+    row.docDeleted ||
+    !ctx.canSeeProject(projectId)
+  )
     throw notFound('No such attachment.');
   return row.a;
 }
@@ -119,6 +160,10 @@ export function deleteAttachment(ctx: Ctx, id: string) {
   ctx.require('delete');
   ctx.tx(() => {
     const row = attachmentForDownload(ctx, id);
+    if (!row.ticketId)
+      throw invalid('That file belongs to a doc, not a ticket.', [
+        'Delete the doc instead, or remove the image from the doc’s text.',
+      ]);
     const ticket = ctx.db.select().from(tickets).where(eq(tickets.id, row.ticketId)).get()!;
     ctx.db.update(attachments).set({ deletedAt: ctx.now() }).where(eq(attachments.id, id)).run();
     touchTicket(ctx, ticket.id);

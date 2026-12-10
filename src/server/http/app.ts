@@ -55,6 +55,22 @@ export function createApp(deps: AppDeps) {
 
   const helm = new Hono<AppEnv>();
 
+  // PDFs open in Helm's own viewer (an iframe on the same origin), so they
+  // alone may be framed by Helm itself. Registered before secureHeaders so
+  // it runs after it, and other sites still can't frame anything.
+  helm.use('/files/*', async (c, next) => {
+    await next();
+    if (c.res.headers.get('content-type') === 'application/pdf') {
+      c.res.headers.set('X-Frame-Options', 'SAMEORIGIN');
+      const csp = c.res.headers.get('content-security-policy');
+      if (csp)
+        c.res.headers.set(
+          'Content-Security-Policy',
+          csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
+        );
+    }
+  });
+
   helm.use(
     '*',
     secureHeaders({
@@ -67,6 +83,8 @@ export function createApp(deps: AppDeps) {
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         objectSrc: ["'none'"],
+        // Only Helm's own PDFs are ever framed (see /files above).
+        frameSrc: ["'self'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
         frameAncestors: ["'none'"],
@@ -201,7 +219,7 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: err.code, message: err.message }, AUTH_ERROR_STATUS[err.code]);
     if (err instanceof CoreError)
       return c.json(
-        { error: err.kind, message: err.message, hints: err.hints },
+        { error: err.kind, message: err.message, hints: err.hints, ...err.extra },
         CORE_ERROR_STATUS[err.kind],
       );
     log.error({ err, path: c.req.path }, 'unhandled error');

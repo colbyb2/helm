@@ -178,14 +178,15 @@ export function deleteProject(ctx: Ctx, key: string, confirmKey: string) {
         'DELETE FROM tickets_fts WHERE ticket_id IN (SELECT id FROM tickets WHERE project_id = ?)',
       )
       .run(row.id);
+    ctx.sqlite.prepare('DELETE FROM documents_fts WHERE project_id = ?').run(row.id);
     ctx.db.delete(projects).where(eq(projects.id, row.id)).run(); // cascades
     ctx.emit({ type: 'project.deleted', projectId: row.id });
     return { deleted: row.key };
   });
 }
 
-/** New tickets can't be added to archived projects. */
-export function assertActiveProject(row: ProjectRow) {
+/** Nothing new (tickets, docs) can be added to archived projects. */
+export function assertActiveProject(row: ProjectRow, what = 'adding tickets') {
   if (row.archivedAt)
-    throw invalid(`Project ${row.key} is archived.`, ['Unarchive it before adding tickets.']);
+    throw invalid(`Project ${row.key} is archived.`, [`Unarchive it before ${what}.`]);
 }

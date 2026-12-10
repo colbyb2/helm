@@ -41,7 +41,7 @@ test('editor: "/" blocks, "@" ticket chips, highlighted code', async ({ page }) 
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await page.keyboard.type('Caused by @outage');
-  const tickets = page.getByRole('listbox', { name: 'Link a ticket' });
+  const tickets = page.getByRole('listbox', { name: 'Link a ticket or doc' });
   await expect(tickets.getByRole('option', { name: /ED-1/ })).toBeVisible();
   await shot(page, 'p5-02-mention');
   await page.keyboard.press('Enter');

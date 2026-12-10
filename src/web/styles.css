@@ -363,6 +363,35 @@
       transparent 0.2em
     );
   }
+  /* Links to Helm docs ([Title](doc:<id>)): a chip with a page icon. */
+  .helm-prose a.helm-doc-ref {
+    white-space: nowrap;
+    padding: 0.05em 0.4em 0.05em 1.35em;
+    border-radius: 4px;
+    background-color: var(--deck);
+    border: 1px solid var(--rigging);
+    color: var(--chart);
+    text-decoration: none;
+    position: relative;
+  }
+  .helm-prose a.helm-doc-ref::before {
+    content: '';
+    position: absolute;
+    left: 0.4em;
+    top: 50%;
+    width: 0.8em;
+    height: 0.8em;
+    transform: translateY(-50%);
+    background: var(--brass);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'/%3E%3Cpath d='M14 2v4a2 2 0 0 0 2 2h4'/%3E%3Cpath d='M10 13h4M10 17h4'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .helm-prose a.helm-doc-ref:hover {
+    border-color: var(--rigging-strong);
+  }
+  .ProseMirror[contenteditable='true'] a.helm-doc-ref {
+    cursor: text;
+  }
   .helm-ticket-ref:hover {
     border-color: var(--rigging-strong);
   }

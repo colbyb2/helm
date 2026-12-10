@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import {
   COMMENT_KINDS,
+  DOCUMENT_KINDS,
   EPIC_STATES,
   LINK_KINDS,
   RELATION_TYPES,
@@ -222,13 +223,37 @@ export const comments = sqliteTable(
   (t) => [index('comments_ticket_idx').on(t.ticketId, t.createdAt)],
 );
 
+/** A project's Docs space: Markdown docs edited in Helm, and uploaded files. */
+export const documents = sqliteTable(
+  'documents',
+  {
+    id: id(),
+    projectId: text('project_id')
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text('kind', { enum: DOCUMENT_KINDS }).notNull(),
+    title: text('title').notNull(),
+    /** Docs only. A File's bytes are the attachment whose document_id points here. */
+    bodyMd: text('body_md').notNull().default(''),
+    /** Bumped on every title/body change, for conflict detection. */
+    version: integer('version').notNull().default(1),
+    pinnedAt: ts('pinned_at'),
+    createdAt: createdAt(),
+    createdBy: actor('created_by'),
+    updatedAt: updatedAt(),
+    updatedBy: actor('updated_by'),
+    deletedAt: ts('deleted_at'),
+  },
+  (t) => [index('documents_project_idx').on(t.projectId, t.updatedAt)],
+);
+
+/** Files stored on disk. Each belongs to a ticket or to a project document. */
 export const attachments = sqliteTable(
   'attachments',
   {
     id: id(),
-    ticketId: text('ticket_id')
-      .notNull()
-      .references(() => tickets.id, { onDelete: 'cascade' }),
+    ticketId: text('ticket_id').references(() => tickets.id, { onDelete: 'cascade' }),
+    documentId: text('document_id').references(() => documents.id, { onDelete: 'cascade' }),
     commentId: text('comment_id').references(() => comments.id, { onDelete: 'set null' }),
     filename: text('filename').notNull(),
     mime: text('mime').notNull(),
@@ -240,7 +265,10 @@ export const attachments = sqliteTable(
     createdBy: actor('created_by'),
     deletedAt: ts('deleted_at'),
   },
-  (t) => [index('attachments_ticket_idx').on(t.ticketId)],
+  (t) => [
+    index('attachments_ticket_idx').on(t.ticketId),
+    index('attachments_document_idx').on(t.documentId),
+  ],
 );
 
 /** Append-only audit log. */
@@ -253,6 +281,7 @@ export const activity = sqliteTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     epicId: text('epic_id'),
     ticketId: text('ticket_id'),
+    documentId: text('document_id'),
     actor: actor('actor'),
     action: text('action').notNull(),
     changes: text('changes', { mode: 'json' }).$type<Record<string, unknown>>(),
@@ -260,6 +289,7 @@ export const activity = sqliteTable(
   },
   (t) => [
     index('activity_ticket_idx').on(t.ticketId, t.createdAt),
+    index('activity_document_idx').on(t.documentId, t.createdAt),
     index('activity_project_idx').on(t.projectId, t.createdAt),
     index('activity_actor_idx').on(t.actor, t.createdAt),
   ],

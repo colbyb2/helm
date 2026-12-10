@@ -33,6 +33,7 @@ const GOLDEN: Record<string, string> = {
   ordered: '1. first\n2. second\n3. third',
   tasks: '- [ ] todo item\n- [x] done item',
   link: 'See [the PR](https://github.com/example/repo/pull/42) for details.',
+  docLink: 'Read [Launch plan](doc:0193a1b2-0000-7000-8000-000000000002) first.',
   codeBlock: '```ts\nconst x: number = 1;\nconsole.log(x);\n```',
   codeBlockPlain: '```\nno language here\n```',
   codeBlockUnknown: '```brainfuck\n++[>+<-]\n```',
@@ -76,4 +77,27 @@ describe('Markdown round trip through the editor', () => {
       expect(loose(roundTrip(md))).toBe(loose(md));
     });
   }
+});
+
+describe('links', () => {
+  const html = (md: string) => {
+    const editor = new Editor({
+      extensions: schemaExtensions(),
+      content: md,
+      contentType: 'markdown',
+    });
+    editors.push(editor);
+    return editor.getHTML();
+  };
+
+  it('renders doc links as chips that resolve through /d/<id>', () => {
+    const out = html('[Plan](doc:0193a1b2-0000-7000-8000-000000000002)');
+    expect(out).toContain('class="helm-doc-ref"');
+    expect(out).toContain('href="/d/0193a1b2-0000-7000-8000-000000000002"');
+    expect(out).not.toContain('target=');
+  });
+
+  it('still drops unsafe link targets', () => {
+    expect(html('[x](javascript:alert(1))')).not.toContain('javascript:');
+  });
 });

@@ -2,10 +2,17 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { authenticateToken, getTicket, type CoreDeps, type Ctx } from '../core/index.ts';
+import {
+  authenticateToken,
+  getDocument,
+  getTicket,
+  type CoreDeps,
+  type Ctx,
+} from '../core/index.ts';
 import type { AppEnv } from '../http/context.ts';
 import { ticketDetail } from './format.ts';
 import { createKit, type McpDeps } from './kit.ts';
+import { docText, registerDocTools } from './tools/docs.ts';
 import { registerReadTools } from './tools/read.ts';
 import { registerWorkTools } from './tools/work.ts';
 import { registerWriteTools } from './tools/write.ts';
@@ -15,7 +22,8 @@ const INSTRUCTIONS = `Helm is a project manager. Projects (keyed like "WEB") hol
 - Descriptions and comments are Markdown. Images attached to a ticket can be embedded as ![name](attachment:<id>).
 - To work a ticket: start_work → post_progress (as you go) → complete_work (moves it to In Review with your summary and PR links), or release_work if you get stuck.
 - To plan: create_epic, then create_tickets to add its tasks in one step; add_relation for "blocks" dependencies.
-- Deleted tickets go to the Trash for 30 days (restore_ticket).
+- Projects also have a Docs space: Markdown docs (plans, specs, notes) and uploaded files. Read them with list_docs → get_doc before planning; prefer edit_doc for small changes to an existing doc.
+- Deleted tickets and docs go to the Trash for 30 days (restore_ticket, restore_doc).
 - Everything you do is recorded under this token's name.`;
 
 /** Builds an MCP server bound to one caller. Cheap enough to do per request. */
@@ -28,6 +36,7 @@ export function buildMcpServer(ctx: Ctx, deps: McpDeps, version: string) {
   registerReadTools(server, kit);
   registerWriteTools(server, kit);
   registerWorkTools(server, kit);
+  registerDocTools(server, kit);
 
   server.registerResource(
     'ticket',
@@ -43,6 +52,25 @@ export function buildMcpServer(ctx: Ctx, deps: McpDeps, version: string) {
           uri: uri.href,
           mimeType: 'text/markdown',
           text: ticketDetail(getTicket(ctx, String(key)), kit.names, false),
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    'doc',
+    new ResourceTemplate('helm://doc/{id}', { list: undefined }),
+    {
+      title: 'Doc',
+      description: 'A project doc (Markdown)',
+      mimeType: 'text/markdown',
+    },
+    (uri, { id }) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: 'text/markdown',
+          text: docText(getDocument(ctx, String(id)), kit.names),
         },
       ],
     }),

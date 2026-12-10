@@ -5,6 +5,7 @@ import {
   AddLinkInput,
   AddRelationInput,
   BulkUpdateInput,
+  CreateDocInput,
   CreateEpicInput,
   CreateProjectInput,
   CreateTicketInput,
@@ -13,6 +14,7 @@ import {
   MoveTicketInput,
   TicketFilter,
   UpdateCommentInput,
+  UpdateDocInput,
   UpdateEpicInput,
   UpdateProjectInput,
   UpdateTicketInput,
@@ -23,7 +25,7 @@ import { HttpError, parseJson, type AppEnv } from '../context.ts';
 import { receiveUpload, safeFilename, safeMime } from '../files.ts';
 
 const DeleteProjectBody = z.object({ confirmKey: z.string() });
-const TrashKind = z.enum(['ticket', 'comment']);
+const TrashKind = z.enum(['ticket', 'comment', 'document']);
 
 function today(c: Context): string {
   const raw = c.req.query('today');
@@ -59,6 +61,7 @@ export function domainRoutes(
     return c.json(
       core.listActivity(ctx, {
         ticketId: q.ticket ? core.ticketRowByKey(ctx, q.ticket).id : undefined,
+        documentId: q.document || undefined,
         projectId: q.project ? core.projectRowByKey(ctx, q.project).id : undefined,
         agentsOnly: q.agentsOnly === '1' || q.agentsOnly === 'true',
         actor: q.actor === 'owner' || q.actor?.startsWith('token:') ? q.actor : undefined,
@@ -156,11 +159,12 @@ export function domainRoutes(
   });
 
   // ── Attachments ────────────────────────────────────────────────────────
-  /** Raw body upload: the file's bytes, its type in Content-Type, its name in ?filename=. */
-  r.post('/tickets/:key/attachments', async (c) => {
-    const ctx = owner();
-    // Fail fast (before streaming) if the ticket doesn't exist or is too big.
-    core.ticketRowByKey(ctx, c.req.param('key'));
+  /**
+   * Raw body upload: the file's bytes, its type in Content-Type, its name in
+   * ?filename=. Streams to a temp file; the caller records it.
+   */
+  async function receive(c: Context<AppEnv>): Promise<core.UploadedFile> {
+    // Fail fast (before streaming) if it's declared too big.
     const declared = Number(c.req.header('content-length') ?? 0);
     if (declared > deps.maxUploadBytes)
       throw new HttpError(
@@ -169,21 +173,59 @@ export function domainRoutes(
         `Files can be up to ${Math.round(deps.maxUploadBytes / 1024 / 1024)} MB.`,
       );
     const file = await receiveUpload(c.req.raw.body, deps.attachmentsDir, deps.maxUploadBytes);
-    const attachment = core.addAttachment(
-      ctx,
-      c.req.param('key'),
-      {
-        ...file,
-        filename: safeFilename(c.req.query('filename')),
-        mime: safeMime(c.req.header('content-type')),
-      },
-      deps.attachmentsDir,
-    );
-    return c.json(attachment, 201);
+    return {
+      ...file,
+      filename: safeFilename(c.req.query('filename')),
+      mime: safeMime(c.req.header('content-type')),
+    };
+  }
+
+  r.post('/tickets/:key/attachments', async (c) => {
+    const ctx = owner();
+    core.ticketRowByKey(ctx, c.req.param('key')); // fail fast on a bad key
+    const file = await receive(c);
+    return c.json(core.addAttachment(ctx, c.req.param('key'), file, deps.attachmentsDir), 201);
   });
   r.delete('/attachments/:id', (c) => {
     core.deleteAttachment(owner(), c.req.param('id'));
     return c.body(null, 204);
+  });
+
+  // ── Docs ───────────────────────────────────────────────────────────────
+  r.get('/projects/:key/docs', (c) => c.json(core.listDocuments(owner(), c.req.param('key'))));
+  r.post('/projects/:key/docs', async (c) =>
+    c.json(core.createDoc(owner(), c.req.param('key'), await parseJson(c, CreateDocInput)), 201),
+  );
+  /** Raw body upload, like ticket attachments. Markdown becomes a doc. */
+  r.post('/projects/:key/docs/upload', async (c) => {
+    const ctx = owner();
+    core.projectRowByKey(ctx, c.req.param('key')); // fail fast on a bad key
+    const file = await receive(c);
+    return c.json(core.addDocumentFile(ctx, c.req.param('key'), file, deps.attachmentsDir), 201);
+  });
+  // Literal path before ":id".
+  r.get('/docs/search', (c) =>
+    c.json(
+      core.searchDocuments(owner(), c.req.query('q') ?? '', {
+        projectKey: c.req.query('project') || undefined,
+        limit: 10,
+      }),
+    ),
+  );
+  r.get('/docs/:id', (c) => c.json(core.getDocument(owner(), c.req.param('id'))));
+  r.patch('/docs/:id', async (c) =>
+    c.json(core.updateDoc(owner(), c.req.param('id'), await parseJson(c, UpdateDocInput))),
+  );
+  r.delete('/docs/:id', (c) => {
+    core.deleteDocument(owner(), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  /** Images pasted or dropped into a doc. */
+  r.post('/docs/:id/attachments', async (c) => {
+    const ctx = owner();
+    core.getDocument(ctx, c.req.param('id')); // fail fast on a bad id
+    const file = await receive(c);
+    return c.json(core.addDocAttachment(ctx, c.req.param('id'), file, deps.attachmentsDir), 201);
   });
 
   // ── Trash ──────────────────────────────────────────────────────────────

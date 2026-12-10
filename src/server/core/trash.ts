@@ -1,9 +1,10 @@
 import { and, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { TRASH_RETENTION_DAYS } from '../../shared/constants.ts';
 import type { TrashItem } from '../../shared/types.ts';
-import { comments, tickets } from '../db/schema.ts';
+import { comments, documents, projects, tickets } from '../db/schema.ts';
 import { recordActivity } from './activity.ts';
 import { notFound, type Ctx } from './context.ts';
+import { restoreDocument } from './documents.ts';
 import { indexTicket } from './search.ts';
 import { restoreTicket, touchTicket } from './tickets.ts';
 
@@ -55,12 +56,46 @@ export function listTrash(ctx: Ctx): TrashItem[] {
       deletedAt: c.deletedAt!,
     }));
 
-  return [...deletedTickets, ...deletedComments].sort((a, b) => b.deletedAt - a.deletedAt);
+  const deletedDocs = ctx.db
+    .select({
+      id: documents.id,
+      title: documents.title,
+      kind: documents.kind,
+      deletedAt: documents.deletedAt,
+      projectId: documents.projectId,
+      projectKey: projects.key,
+    })
+    .from(documents)
+    .innerJoin(projects, eq(projects.id, documents.projectId))
+    .where(isNotNull(documents.deletedAt))
+    .all()
+    .filter((d) => ctx.canSeeProject(d.projectId))
+    .map((d): TrashItem => ({
+      kind: 'document',
+      id: d.id,
+      projectKey: d.projectKey,
+      documentKind: d.kind,
+      title: d.title,
+      deletedAt: d.deletedAt!,
+    }));
+
+  return [...deletedTickets, ...deletedComments, ...deletedDocs].sort(
+    (a, b) => b.deletedAt - a.deletedAt,
+  );
 }
 
-export function restoreFromTrash(ctx: Ctx, item: { kind: 'ticket' | 'comment'; id: string }) {
+export function restoreFromTrash(
+  ctx: Ctx,
+  item: { kind: 'ticket' | 'comment' | 'document'; id: string },
+) {
   ctx.require('write');
   return ctx.tx(() => {
+    if (item.kind === 'document') {
+      const d = ctx.db.select().from(documents).where(eq(documents.id, item.id)).get();
+      if (!d || !d.deletedAt || !ctx.canSeeProject(d.projectId))
+        throw notFound('That item isn’t in Trash.');
+      return { restored: restoreDocument(ctx, d.id).id };
+    }
     if (item.kind === 'ticket') {
       const t = ctx.db.select().from(tickets).where(eq(tickets.id, item.id)).get();
       if (!t || !t.deletedAt || !ctx.canSeeProject(t.projectId))
@@ -120,6 +155,17 @@ export function purgeTrash(ctx: Ctx, opts: { olderThanRetention: boolean }) {
         .all(),
     );
     for (const c of oldComments) ctx.db.delete(comments).where(eq(comments.id, c.id)).run();
-    return { tickets: oldTickets.length, comments: oldComments.length };
+    const oldDocs = visible(
+      ctx.db
+        .select({ id: documents.id, projectId: documents.projectId })
+        .from(documents)
+        .where(and(isNotNull(documents.deletedAt), lt(documents.deletedAt, cutoff)))
+        .all(),
+    );
+    for (const d of oldDocs) {
+      ctx.sqlite.prepare('DELETE FROM documents_fts WHERE document_id = ?').run(d.id);
+      ctx.db.delete(documents).where(eq(documents.id, d.id)).run(); // cascades its files
+    }
+    return { tickets: oldTickets.length, comments: oldComments.length, documents: oldDocs.length };
   });
 }

@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
+import { ProjectTabs } from '@/components/docs/ProjectTabs';
 import { PageHeader } from '@/components/PageHeader';
 import { ArchivedBanner } from '@/components/tickets/ArchivedBanner';
 import { MissingProject } from '@/components/tickets/MissingProject';
@@ -42,6 +43,7 @@ function ProjectPage() {
             <span className="font-mono text-xs font-normal text-mist">{project.key}</span>
           </>
         }
+        nav={<ProjectTabs projectKey={key} active="tickets" />}
         actions={
           <ViewActions
             view={search.view ?? 'board'}

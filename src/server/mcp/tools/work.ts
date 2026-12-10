@@ -1,47 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { extname, join } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { AddLinkInput } from '../../../shared/schemas/domain.ts';
 import * as core from '../../core/index.ts';
-import { HttpError } from '../../http/context.ts';
-import { receiveUpload, safeFilename, safeMime, signedFileUrl } from '../../http/files.ts';
-import { fetchToTemp } from '../fetch-url.ts';
+import { attachmentContent, receiveToolUpload, uploadInput } from '../files.ts';
 import { attachmentLine, status, ticketDetail, ticketLine } from '../format.ts';
 import { p, tool, type Kit } from '../kit.ts';
-
-/** Over MCP, base64 inflates uploads by a third; keep them modest. */
-const MAX_BASE64_BYTES = 10 * 1024 * 1024;
-const MAX_INLINE_TEXT = 256 * 1024;
-const MAX_INLINE_IMAGE = 5 * 1024 * 1024;
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-
-const MIME_BY_EXT: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.pdf': 'application/pdf',
-  '.txt': 'text/plain',
-  '.md': 'text/markdown',
-  '.csv': 'text/csv',
-  '.json': 'application/json',
-  '.log': 'text/plain',
-  '.html': 'text/html',
-  '.svg': 'image/svg+xml',
-  '.zip': 'application/zip',
-};
-
-/** Decodes bytes as UTF-8 text, or null if they look binary. */
-function asText(buf: Buffer): string | null {
-  if (buf.includes(0)) return null;
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
-  } catch {
-    return null;
-  }
-}
 
 export function registerWorkTools(server: McpServer, kit: Kit) {
   const { ctx, names, deps } = kit;
@@ -172,44 +135,13 @@ export function registerWorkTools(server: McpServer, kit: Kit) {
     {
       title: 'Upload attachment',
       description: `Attaches a file to a ticket, from base64 content (up to 10 MB) or a public https URL that Helm downloads. Reference an uploaded image in Markdown as ![name](attachment:<id>).`,
-      input: {
-        key: p.ticketKey,
-        filename: z.string().max(200).optional().describe('Required with contentBase64'),
-        mimeType: z.string().max(100).optional().describe('Guessed from the filename if omitted'),
-        contentBase64: z.string().optional(),
-        url: z.string().max(2000).optional(),
-      },
+      input: { key: p.ticketKey, ...uploadInput },
     },
     async ({ key, filename, mimeType, contentBase64, url }) => {
-      if ((contentBase64 === undefined) === (url === undefined))
-        throw new HttpError(400, 'bad_input', 'Pass either contentBase64 or url (not both).');
       core.getTicket(ctx, key); // fail fast on a bad key or missing access
       ctx.require('write');
-
-      let file: Awaited<ReturnType<typeof fetchToTemp>>;
-      if (contentBase64 !== undefined) {
-        if (!filename)
-          throw new HttpError(400, 'bad_input', 'filename is required with contentBase64.');
-        const buf = Buffer.from(contentBase64, 'base64');
-        const limit = Math.min(MAX_BASE64_BYTES, deps.maxUploadBytes);
-        if (buf.length > limit)
-          throw new HttpError(
-            413,
-            'too_large',
-            `Base64 uploads can be up to ${Math.round(limit / 1024 / 1024)} MB; pass a url for larger files.`,
-          );
-        file = await receiveUpload(new Blob([buf]).stream(), deps.attachmentsDir, limit);
-      } else {
-        file = await fetchToTemp(url!, deps.attachmentsDir, deps.maxUploadBytes);
-      }
-      const name = safeFilename(filename || file.name || 'download');
-      const mime = safeMime(mimeType ?? MIME_BY_EXT[extname(name).toLowerCase()] ?? file.mime);
-      const a = core.addAttachment(
-        ctx,
-        key,
-        { filename: name, mime, size: file.size, sha256: file.sha256, tempPath: file.tempPath },
-        deps.attachmentsDir,
-      );
+      const file = await receiveToolUpload(kit, { filename, mimeType, contentBase64, url });
+      const a = core.addAttachment(ctx, key, file, deps.attachmentsDir);
       return {
         text: `Attached ${attachmentLine(a, names)} to ${key.toUpperCase()}.\nEmbed it in Markdown as ![${a.filename}](attachment:${a.id}).`,
         data: a,
@@ -228,41 +160,6 @@ export function registerWorkTools(server: McpServer, kit: Kit) {
       input: { attachmentId: z.string() },
       annotations: { readOnlyHint: true },
     },
-    ({ attachmentId }) => {
-      const row = core.attachmentForDownload(ctx, attachmentId);
-      const meta = {
-        id: row.id,
-        filename: row.filename,
-        mime: row.mime,
-        size: row.size,
-        createdAt: row.createdAt,
-        createdBy: row.createdBy,
-      };
-      const read = () => {
-        try {
-          return readFileSync(join(deps.attachmentsDir, row.storagePath));
-        } catch {
-          throw new HttpError(404, 'not_found', 'The file for this attachment is missing.');
-        }
-      };
-      const header = attachmentLine(meta, names);
-
-      if (IMAGE_TYPES.has(row.mime) && row.size <= MAX_INLINE_IMAGE) {
-        return {
-          text: header,
-          data: meta,
-          content: [{ type: 'image', data: read().toString('base64'), mimeType: row.mime }],
-        };
-      }
-      if (row.size <= MAX_INLINE_TEXT && !row.mime.startsWith('image/')) {
-        const text = asText(read());
-        if (text !== null) return { text: `${header}\n\n${text}`, data: { ...meta, text } };
-      }
-      const link = signedFileUrl({ secret: deps.secret, baseUrl: deps.baseUrl, id: row.id });
-      return {
-        text: `${header}\nDownload (valid 15 minutes, no auth header needed): ${link.url}`,
-        data: { ...meta, downloadUrl: link.url, downloadUrlExpiresAt: link.expiresAt },
-      };
-    },
+    ({ attachmentId }) => attachmentContent(kit, core.attachmentForDownload(ctx, attachmentId)),
   );
 }

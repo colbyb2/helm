@@ -8,6 +8,7 @@ import type {
   ActivityItem,
   Attachment,
   Comment,
+  DocumentSummary,
   Epic,
   Project,
   TicketDetail,
@@ -112,6 +113,12 @@ export function attachmentLine(a: Attachment, names: Names): string {
   return `${a.filename} · ${a.mime} · ${bytes(a.size)} · by ${names.actor(a.createdBy)} (id ${a.id})`;
 }
 
+export function docLine(d: DocumentSummary, names: Names): string {
+  const kind = d.file ? `file · ${d.file.mime} · ${bytes(d.file.size)}` : 'doc';
+  const pin = d.pinnedAt ? ' · pinned' : '';
+  return `${d.title} · ${kind}${pin} · updated ${time(d.updatedAt)} by ${names.actor(d.updatedBy)} (id ${d.id})`;
+}
+
 const RECENT_COMMENTS = 5;
 
 export function ticketDetail(t: TicketDetail, names: Names, full: boolean): string {
@@ -166,7 +173,9 @@ export function activityLine(a: ActivityItem, names: Names): string {
   const who = names.actor(a.actor);
   const what = a.ticketKey
     ? `${a.ticketKey} ${JSON.stringify(a.ticketTitle ?? '')}`
-    : 'the project';
+    : a.documentId
+      ? `doc ${JSON.stringify(a.documentTitle ?? '')} (id ${a.documentId})`
+      : 'the project';
   const verb =
     {
       'ticket.created': 'created',
@@ -186,6 +195,13 @@ export function activityLine(a: ActivityItem, names: Names): string {
       'work.completed': 'completed work on',
       'work.released': 'stopped working on',
       'work.expired': 'had a stale claim released on',
+      'doc.created': 'created',
+      'doc.uploaded': 'uploaded',
+      'doc.updated': 'edited',
+      'doc.pinned': 'pinned',
+      'doc.unpinned': 'unpinned',
+      'doc.deleted': 'deleted',
+      'doc.restored': 'restored',
     }[a.action] ?? a.action;
   const changes =
     a.action === 'ticket.updated' && a.changes

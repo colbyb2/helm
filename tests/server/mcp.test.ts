@@ -232,6 +232,53 @@ describe('MCP server', () => {
     expect((await app.request(url.split('?')[0]!)).status).toBe(401); // no session, no signature
   });
 
+  it('reads and edits project docs, guarding against overwriting newer edits', async () => {
+    const { secret } = await newToken({ name: 'Doc writer', scope: 'read-write-delete' });
+    const { call } = await connect(secret);
+    await call('create_project', { name: 'Docs', key: 'DOC' });
+
+    const created = await call('create_doc', {
+      projectKey: 'DOC',
+      title: 'Launch plan',
+      bodyMd: '## Goals\n\n- Ship v1\n- Write docs',
+    });
+    const id = (created.structuredContent as { id: string }).id;
+    expect((await call('get_project', { projectKey: 'DOC' })).text).toContain('Launch plan');
+    expect((await call('list_docs', { projectKey: 'DOC', query: 'ship' })).text).toContain(
+      '**Ship**',
+    );
+
+    const read = await call('get_doc', { id });
+    expect(read.text).toContain('version 1');
+    expect(read.text).toContain('- Ship v1');
+
+    const edited = await call('edit_doc', { id, oldText: '- Ship v1', newText: '- Ship v1.1' });
+    expect(edited.text).toContain('version 2');
+    const stale = await call('update_doc', { id, bodyMd: 'overwrite', expectedVersion: 1 });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain('changed since you loaded it');
+
+    const md = Buffer.from('# Research\n\nNotes').toString('base64');
+    const imported = await call('upload_file', {
+      projectKey: 'DOC',
+      filename: 'research.md',
+      contentBase64: md,
+    });
+    expect(imported.text).toContain('Imported as a doc: Research');
+    const pdf = await call('upload_file', {
+      projectKey: 'DOC',
+      filename: 'spec.pdf',
+      contentBase64: Buffer.from('%PDF-1.7').toString('base64'),
+    });
+    expect(pdf.text).toContain('application/pdf');
+    const pdfId = (pdf.structuredContent as { id: string }).id;
+    expect((await call('get_doc', { id: pdfId })).text).toMatch(/Download \(valid 15 minutes/);
+
+    expect((await call('delete_doc', { id })).text).toContain('in the Trash');
+    expect((await call('get_doc', { id })).isError).toBe(true);
+    expect((await call('restore_doc', { id })).text).toContain('Restored: Launch plan');
+  });
+
   it('refuses to fetch private or non-https URLs', async () => {
     const { secret } = await newToken({ name: 'Fetcher', scope: 'read-write' });
     const { call } = await connect(secret);

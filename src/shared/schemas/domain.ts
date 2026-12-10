@@ -162,6 +162,32 @@ export type StartWorkInput = z.infer<typeof StartWorkInput>;
 export type CompleteWorkInput = z.infer<typeof CompleteWorkInput>;
 export type ReleaseWorkInput = z.infer<typeof ReleaseWorkInput>;
 
+// ── Docs ──────────────────────────────────────────────────────────────────
+
+export const CreateDocInput = z.object({
+  title: title.default('Untitled'),
+  bodyMd: markdown.default(''),
+});
+
+export const UpdateDocInput = z
+  .object({
+    title,
+    bodyMd: markdown,
+    pinned: z.boolean(),
+    /** The version this edit started from; a stale one is refused (409) instead of overwriting. */
+    baseVersion: z.number().int().positive(),
+  })
+  .partial();
+
+export const EditDocInput = z.object({
+  oldText: z.string().min(1, 'oldText is empty').max(200_000),
+  newText: z.string().max(200_000),
+});
+
+export type CreateDocInput = z.input<typeof CreateDocInput>;
+export type UpdateDocInput = z.infer<typeof UpdateDocInput>;
+export type EditDocInput = z.infer<typeof EditDocInput>;
+
 export const TOKEN_EXPIRY_DAYS = [30, 90, 365] as const;
 
 export const CreateTokenInput = z.object({

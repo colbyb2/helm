@@ -1,6 +1,7 @@
 import type {
   Actor,
   CommentKind,
+  DocumentKind,
   EpicState,
   LinkKind,
   Priority,
@@ -112,6 +113,8 @@ export interface ActivityItem {
   ticketId: string | null;
   ticketKey: string | null;
   ticketTitle: string | null;
+  documentId: string | null;
+  documentTitle: string | null;
   actor: Actor;
   action: string;
   changes: Record<string, [unknown, unknown] | true> | null;
@@ -134,13 +137,55 @@ export interface Focus {
   agentActivity: ActivityItem[];
 }
 
-export interface TrashItem {
-  kind: 'ticket' | 'comment';
+interface TicketTrashItem<K extends 'ticket' | 'comment'> {
+  kind: K;
   id: string;
   /** The ticket's key (for comments: the ticket the comment belonged to). */
   ticketKey: string;
   title: string;
   deletedAt: number;
+}
+
+export type TrashItem =
+  | TicketTrashItem<'ticket'>
+  | TicketTrashItem<'comment'>
+  | {
+      kind: 'document';
+      id: string;
+      projectKey: string;
+      documentKind: DocumentKind;
+      title: string;
+      deletedAt: number;
+    };
+
+/** One item in a project's Docs space, without a Doc's body. */
+export interface DocumentSummary {
+  id: string;
+  projectId: string;
+  projectKey: string;
+  kind: DocumentKind;
+  /** A Doc's title, or a File's display name. */
+  title: string;
+  /** Bumped on every title or body change; saves send it back to detect conflicts. */
+  version: number;
+  pinnedAt: number | null;
+  createdAt: number;
+  createdBy: Actor;
+  updatedAt: number;
+  updatedBy: Actor;
+  /** Files only: the stored file (served at /files/<attachmentId>). */
+  file: { attachmentId: string; mime: string; size: number } | null;
+}
+
+export interface DocumentDetail extends DocumentSummary {
+  /** Docs only; '' for Files. */
+  bodyMd: string;
+}
+
+export interface DocumentSearchHit {
+  document: DocumentSummary;
+  /** Matched text with <mark> around hits; HTML-escaped apart from the marks. */
+  snippet: string;
 }
 
 /** An agent's API token, as listed in Settings. The secret itself is never stored. */

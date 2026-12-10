@@ -96,6 +96,25 @@ export function describeActivity(
       return ['updated an epic'];
     case 'epic.deleted':
       return ['deleted an epic'];
+    case 'doc.created':
+      return ['created the doc'];
+    case 'doc.uploaded':
+      return ['uploaded'];
+    case 'doc.updated': {
+      const out: string[] = [];
+      const title = pair('title');
+      if (title) out.push(`renamed the doc to “${String(title[1])}”`);
+      if (c.bodyMd) out.push('edited the doc');
+      return out.length ? out : ['edited the doc'];
+    }
+    case 'doc.pinned':
+      return ['pinned'];
+    case 'doc.unpinned':
+      return ['unpinned'];
+    case 'doc.deleted':
+      return ['deleted'];
+    case 'doc.restored':
+      return ['restored'];
     default:
       return [item.action.replace('.', ' ')];
   }

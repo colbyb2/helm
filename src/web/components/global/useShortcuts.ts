@@ -97,6 +97,8 @@ export function useGlobalShortcuts() {
           case 'c':
             runCommand('new-ticket');
             return true;
+          case 'n':
+            return runCommand('new-doc');
           case '/':
             openPalette('root');
             return true;

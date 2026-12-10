@@ -12,10 +12,12 @@ import {
   CommandList,
   CommandShortcut,
 } from '@/components/ui/command';
+import { DocIcon } from '@/components/docs/DocIcon';
 import { ColorDot, StatusIcon, TicketKey } from '@/components/tickets/atoms';
 import { OptionList, PICKER_TITLES, type PickerKind } from '@/components/tickets/pickers';
 import { COMMANDS, commandContext, commandTitle, type CommandContext } from '@/lib/commands';
 import { searchQuery, useBootstrap } from '@/lib/data';
+import { docSearchQuery, openDoc } from '@/lib/docs';
 import { goTo, peekTicket } from '@/lib/nav';
 import { cachedTicket } from '@/lib/ops';
 import { closePalette, openPalette, useUi } from '@/lib/ui-store';
@@ -86,6 +88,7 @@ function RootPalette() {
   const ctx = useMemo<CommandContext>(() => commandContext(), []);
   const b = useBootstrap();
   const { data: results = [], isFetching } = useQuery(searchQuery(debounced));
+  const { data: docHits = [] } = useQuery(docSearchQuery(debounced));
   const q = query.trim();
 
   const commands = COMMANDS.filter((c) => !c.when || c.when(ctx)).filter(
@@ -101,6 +104,7 @@ function RootPalette() {
   const projectKey = (id: string) => b?.projects.find((p) => p.id === id)?.key ?? '';
   const keyLike = TICKET_KEY.test(q);
   const tickets = q ? results.slice(0, keyLike ? 5 : 8) : [];
+  const docs = q && !keyLike ? docHits.slice(0, 5) : [];
 
   const ticketGroup = tickets.length > 0 && (
     <CommandGroup heading="Tickets">
@@ -130,7 +134,7 @@ function RootPalette() {
         placeholder={
           ctx.ticket
             ? `Search, or act on ${ctx.ticket.key}…`
-            : 'Search tickets, jump to a project, or run a command…'
+            : 'Search tickets and docs, jump to a project, or run a command…'
         }
       />
       <CommandList>
@@ -204,6 +208,26 @@ function RootPalette() {
           </CommandGroup>
         )}
         {!keyLike && ticketGroup}
+        {docs.length > 0 && (
+          <CommandGroup heading="Docs">
+            {docs.map(({ document: d }) => (
+              <CommandItem
+                key={d.id}
+                value={`doc:${d.id}`}
+                onSelect={() => {
+                  closePalette();
+                  openDoc(d);
+                }}
+              >
+                <span className="grid w-4 place-items-center">
+                  <DocIcon doc={d} size={14} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{d.title}</span>
+                <CommandShortcut className="font-mono">{d.projectKey}</CommandShortcut>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
       </CommandList>
       <footer
         className={cn(

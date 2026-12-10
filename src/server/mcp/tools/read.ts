@@ -6,6 +6,7 @@ import * as core from '../../core/index.ts';
 import {
   activityLine,
   commentBlock,
+  docLine,
   epicLine,
   projectLine,
   status,
@@ -16,6 +17,8 @@ import {
 import { p, tool, utcToday, type Kit } from '../kit.ts';
 
 const READ = { readOnlyHint: true } as const;
+/** Pinned docs, plus up to this many of the most recently updated, in get_project. */
+const MAX_PROJECT_DOCS = 20;
 
 export function registerReadTools(server: McpServer, kit: Kit) {
   const { ctx, names } = kit;
@@ -48,13 +51,16 @@ export function registerReadTools(server: McpServer, kit: Kit) {
     'get_project',
     {
       title: 'Get project',
-      description: 'A project’s description, epics (with progress) and ticket counts by status.',
+      description:
+        'A project’s description, epics (with progress), ticket counts by status, and its docs (pinned and recent).',
       input: { projectKey: p.projectKey },
       annotations: READ,
     },
     ({ projectKey }) => {
       const project = core.getProject(ctx, projectKey);
       const epics = core.listEpics(ctx, { projectKey: project.key });
+      const docs = core.listDocuments(ctx, project.key);
+      const shownDocs = docs.filter((d, i) => d.pinnedAt || i < MAX_PROJECT_DOCS);
       const counts = TICKET_STATUSES.map((s) => `${status(s)} ${project.counts[s]}`).join(' · ');
       return {
         text: [
@@ -66,8 +72,13 @@ export function registerReadTools(server: McpServer, kit: Kit) {
           '',
           '## Epics',
           epics.length ? epics.map((e) => `- ${epicLine(e)}`).join('\n') : 'None.',
+          '',
+          `## Docs${docs.length > shownDocs.length ? ` (${shownDocs.length} of ${docs.length}; list_docs for all)` : ''}`,
+          shownDocs.length
+            ? shownDocs.map((d) => `- ${docLine(d, names)}`).join('\n')
+            : 'None. (create_doc or upload_file adds one.)',
         ].join('\n'),
-        data: { project, epics },
+        data: { project, epics, docs: shownDocs },
       };
     },
   );

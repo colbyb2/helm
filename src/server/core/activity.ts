@@ -1,5 +1,5 @@
 import { and, desc, eq, like, lt, sql } from 'drizzle-orm';
-import { activity, tickets } from '../db/schema.ts';
+import { activity, documents, tickets } from '../db/schema.ts';
 import type { Actor } from '../../shared/constants.ts';
 import { newId } from '../lib/crypto.ts';
 import type { Ctx } from './context.ts';
@@ -14,6 +14,8 @@ export interface ActivityEntry {
   ticketId: string | null;
   ticketKey: string | null;
   ticketTitle: string | null;
+  documentId: string | null;
+  documentTitle: string | null;
   actor: string;
   action: string;
   changes: Changes | null;
@@ -29,25 +31,32 @@ export function recordActivity(
     projectId: string;
     epicId?: string | null;
     ticketId?: string | null;
+    documentId?: string | null;
     action: string;
     changes?: Changes | null;
   },
 ) {
   const now = ctx.now();
 
-  // Autosaving editors produce many small description edits; keep one entry.
-  if (entry.action === 'ticket.updated' && entry.ticketId && isTextOnly(entry.changes)) {
+  // Autosaving editors produce many small text edits; keep one entry.
+  const subject =
+    entry.action === 'ticket.updated' && entry.ticketId
+      ? eq(activity.ticketId, entry.ticketId)
+      : entry.action === 'doc.updated' && entry.documentId
+        ? eq(activity.documentId, entry.documentId)
+        : null;
+  if (subject && isTextOnly(entry.changes)) {
     const last = ctx.db
       .select()
       .from(activity)
-      .where(eq(activity.ticketId, entry.ticketId))
+      .where(subject)
       .orderBy(desc(activity.id))
       .limit(1)
       .get();
     if (
       last &&
       last.actor === ctx.actor &&
-      last.action === 'ticket.updated' &&
+      last.action === entry.action &&
       now - last.createdAt < COALESCE_MS &&
       isTextOnly(last.changes as Changes | null)
     ) {
@@ -67,6 +76,7 @@ export function recordActivity(
       projectId: entry.projectId,
       epicId: entry.epicId ?? null,
       ticketId: entry.ticketId ?? null,
+      documentId: entry.documentId ?? null,
       actor: ctx.actor,
       action: entry.action,
       changes: entry.changes ?? null,
@@ -78,7 +88,7 @@ export function recordActivity(
 function isTextOnly(changes: Changes | null | undefined) {
   if (!changes) return false;
   const keys = Object.keys(changes);
-  return keys.length > 0 && keys.every((k) => k === 'descriptionMd');
+  return keys.length > 0 && keys.every((k) => k === 'descriptionMd' || k === 'bodyMd');
 }
 
 /** Newest first, cursor-paginated by id (UUIDv7 ids sort by time). */
@@ -86,6 +96,7 @@ export function listActivity(
   ctx: Ctx,
   filter: {
     ticketId?: string;
+    documentId?: string;
     projectId?: string;
     epicId?: string;
     agentsOnly?: boolean;
@@ -98,6 +109,7 @@ export function listActivity(
   const limit = Math.min(filter.limit ?? 50, 200);
   const conds = [
     filter.ticketId ? eq(activity.ticketId, filter.ticketId) : undefined,
+    filter.documentId ? eq(activity.documentId, filter.documentId) : undefined,
     filter.projectId ? eq(activity.projectId, filter.projectId) : undefined,
     filter.epicId ? eq(activity.epicId, filter.epicId) : undefined,
     filter.agentsOnly ? like(activity.actor, 'token:%') : undefined,
@@ -119,6 +131,8 @@ export function listActivity(
       ticketId: activity.ticketId,
       ticketKey: tickets.key,
       ticketTitle: tickets.title,
+      documentId: activity.documentId,
+      documentTitle: documents.title,
       actor: activity.actor,
       action: activity.action,
       changes: activity.changes,
@@ -126,6 +140,7 @@ export function listActivity(
     })
     .from(activity)
     .leftJoin(tickets, eq(tickets.id, activity.ticketId))
+    .leftJoin(documents, eq(documents.id, activity.documentId))
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(desc(activity.id))
     .limit(limit + 1)

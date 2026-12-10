@@ -207,7 +207,13 @@ describe('trash retention', () => {
     advance(31 * DAY);
     const recent = createTicket(owner, 'WEB', { title: 'recent' });
     deleteTicket(owner, recent.key);
-    expect(purgeTrash(owner, { olderThanRetention: true })).toEqual({ tickets: 1, comments: 0 });
-    expect(listTrash(owner).map((i) => i.ticketKey)).toEqual([recent.key]);
+    expect(purgeTrash(owner, { olderThanRetention: true })).toEqual({
+      tickets: 1,
+      comments: 0,
+      documents: 0,
+    });
+    expect(listTrash(owner).map((i) => (i.kind === 'document' ? i.id : i.ticketKey))).toEqual([
+      recent.key,
+    ]);
   });
 });

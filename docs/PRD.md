@@ -56,6 +56,7 @@ Every write in the system records an **actor**: either `owner` or a named agent 
 Project ──┬── Epic (optional grouping) ──── Ticket
           └──────────────────────────────── Ticket (no epic)
 Ticket ── Comments, Attachments, Relations, Links, Activity
+Project ── Docs (Markdown docs and uploaded files; v1.1, see PROJECT_DOCS.md)
 ```
 
 ### 4.1 Project
@@ -256,6 +257,7 @@ Claims **expire after 24 hours** without activity, so a crashed agent can't lock
 - Image (PNG/JPG/GIF/WebP), PDF, and text/code previews in the UI. Everything else is download-only.
 - Served only through authenticated app routes, with `Content-Disposition` and a strict `Content-Type`. Uploaded HTML/SVG is never rendered inline.
 - Images pasted into the editor become attachments on that ticket automatically.
+- Since v1.1, projects also have a **Docs** space for project-level documents and files (PDFs, screenshots, Markdown). See [PROJECT_DOCS.md](./PROJECT_DOCS.md).
 
 ---
 
@@ -348,6 +350,7 @@ Browser ──HTTPS──▶  │ /helm/*      → Helm (own login, sessions, UI
 
 ### v1.1 — Fast follow
 
+- **Project Docs** (shipped in v1.1.0): editable Markdown docs and uploaded files per project, with `@` links, search and MCP tools. See [PROJECT_DOCS.md](./PROJECT_DOCS.md).
 - **Live updates** (agent changes appear without a refresh). Until then, the UI refetches on window focus and every ~30s on Focus/Board.
 - **Automated nightly backups** + full JSON/Markdown export and import
 - Labels (if still wanted after real use)

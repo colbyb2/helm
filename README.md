@@ -5,13 +5,14 @@ A fast, minimal, self-hosted project manager with a built-in MCP server, so your
 - **No learning curve.** Projects, optional epics, and tickets with a fixed, sensible workflow (Backlog → Todo → In Progress → In Review → Done). Nothing to configure.
 - **Feels instant.** Optimistic updates with undo, keyboard shortcuts for everything (`?` lists them), and a ⌘K command palette.
 - **Board, list and Focus views.** Drag tickets between columns, bulk-edit lists, and start each day from Focus: what's in progress, what's waiting on you, and what's due.
+- **Project Docs.** Each project has a Docs space for specs, notes, PDFs and screenshots. Write docs in the same editor (autosaved, with conflict detection), upload files (a `.md` upload becomes an editable doc), pin, search, and `@`-link docs from tickets.
 - **Rich Markdown.** Descriptions and comments use a block editor (`/` for blocks, `@` to link a ticket, pasted images become attachments) that saves plain Markdown, which agents read and write as-is.
 - **Agent-native.** Agents connect over MCP with named, scoped API tokens. They can plan work, then claim, update and hand back tickets for your review. Every change they make is attributed in the activity feed.
 - **Secure by default.** Passkeys or password with an authenticator code, recovery codes, step-up for sensitive actions, and nothing reachable without signing in.
 - **Works on your phone.** Responsive, and installable as an app (Add to Home Screen).
 - **Yours.** One Docker container and one data folder. SQLite and local files, no external services.
 
-> **Status:** v1 feature-complete. See [docs/PRD.md](docs/PRD.md) and [docs/TECH_SPEC.md](docs/TECH_SPEC.md) for the design.
+> **Status:** v1.1 (adds Project Docs). See [docs/PRD.md](docs/PRD.md), [docs/TECH_SPEC.md](docs/TECH_SPEC.md) and [docs/PROJECT_DOCS.md](docs/PROJECT_DOCS.md) for the design.
 
 ## Self-hosting
 
@@ -65,7 +66,7 @@ claude mcp add --scope user --transport http helm https://helm.example.com/mcp \
   --header "Authorization: Bearer helm_…"
 ```
 
-Other MCP clients (T3 Code, Cursor, custom bots) use the same endpoint, `<HELM_PUBLIC_URL>/mcp` (Streamable HTTP), with the token as a Bearer header. Agents can search and edit projects, epics and tickets, comment, attach files, and work tickets through a claim → progress → complete loop that hands finished work to you in **In Review**. Everything they do is labeled with the token's name in the activity feed.
+Other MCP clients (T3 Code, Cursor, custom bots) use the same endpoint, `<HELM_PUBLIC_URL>/mcp` (Streamable HTTP), with the token as a Bearer header. Agents can search and edit projects, epics, tickets and docs, comment, attach files, and work tickets through a claim → progress → complete loop that hands finished work to you in **In Review**. Everything they do is labeled with the token's name in the activity feed.
 
 Revoke a token in Settings, or from the server with `docker compose exec helm helm tokens revoke <id>` (`helm tokens` lists them).
 

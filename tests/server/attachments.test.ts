@@ -188,3 +188,63 @@ describe('attachments', () => {
     expect(safeMime('evil\r\nX-Header: 1')).toBe('application/octet-stream');
   });
 });
+
+describe('project docs over HTTP', () => {
+  const json = (body: unknown) => ({
+    body: JSON.stringify(body),
+    headers: { 'content-type': 'application/json' },
+  });
+  const uploadDoc = (filename: string, body: BodyInit, type: string) =>
+    req('POST', `/api/projects/FIL/docs/upload?filename=${encodeURIComponent(filename)}`, {
+      body,
+      headers: { 'content-type': type },
+    });
+
+  it('creates and saves docs, answering a stale save with 409 and the current doc', async () => {
+    const created = await req('POST', '/api/projects/FIL/docs', json({ title: 'Plan' }));
+    expect(created.status).toBe(201);
+    const doc = await created.json();
+    const saved = await req('PATCH', `/api/docs/${doc.id}`, json({ bodyMd: 'v2', baseVersion: 1 }));
+    expect((await saved.json()).version).toBe(2);
+
+    const stale = await req('PATCH', `/api/docs/${doc.id}`, json({ bodyMd: 'x', baseVersion: 1 }));
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({
+      error: 'conflict',
+      current: { id: doc.id, bodyMd: 'v2', version: 2 },
+    });
+
+    const list = await (await req('GET', '/api/projects/FIL/docs')).json();
+    expect(list.map((d: { title: string }) => d.title)).toContain('Plan');
+    const hits = await (await req('GET', '/api/docs/search?q=plan&project=FIL')).json();
+    expect(hits[0].document.id).toBe(doc.id);
+  });
+
+  it('imports Markdown as a doc and serves PDFs framable by Helm only', async () => {
+    const md = await uploadDoc('notes.md', '# Notes\n\nHello', 'text/markdown');
+    expect(await md.json()).toMatchObject({ kind: 'doc', title: 'Notes', bodyMd: 'Hello' });
+
+    const pdf = await (await uploadDoc('spec.pdf', '%PDF-1.7', 'application/pdf')).json();
+    expect(pdf).toMatchObject({ kind: 'file', file: { mime: 'application/pdf' } });
+    const served = await req('GET', `/files/${pdf.file.attachmentId}`);
+    expect(served.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    expect(served.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+
+    const png = await (await uploadDoc('shot.png', 'png', 'image/png')).json();
+    const img = await req('GET', `/files/${png.file.attachmentId}`);
+    expect(img.headers.get('x-frame-options')).toBe('DENY');
+    expect(img.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  });
+
+  it('moves docs to the Trash and restores them', async () => {
+    const doc = await (
+      await req('POST', '/api/projects/FIL/docs', json({ title: 'Bin me' }))
+    ).json();
+    expect((await req('DELETE', `/api/docs/${doc.id}`)).status).toBe(204);
+    expect((await req('GET', `/api/docs/${doc.id}`)).status).toBe(404);
+    const trash = await (await req('GET', '/api/trash')).json();
+    expect(trash).toContainEqual(expect.objectContaining({ kind: 'document', id: doc.id }));
+    expect((await req('POST', `/api/trash/document/${doc.id}/restore`)).status).toBe(204);
+    expect((await req('GET', `/api/docs/${doc.id}`)).status).toBe(200);
+  });
+});

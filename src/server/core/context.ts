@@ -13,10 +13,18 @@ export type CoreErrorKind = 'not_found' | 'validation' | 'conflict' | 'forbidden
 export class CoreError extends Error {
   kind: CoreErrorKind;
   hints: string[];
-  constructor(kind: CoreErrorKind, message: string, hints: string[] = []) {
+  /** Structured details for API clients (e.g. the current state on a conflict). */
+  extra: Record<string, unknown> | undefined;
+  constructor(
+    kind: CoreErrorKind,
+    message: string,
+    hints: string[] = [],
+    extra?: Record<string, unknown>,
+  ) {
     super(message);
     this.kind = kind;
     this.hints = hints;
+    this.extra = extra;
   }
 }
 

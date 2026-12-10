@@ -55,6 +55,10 @@ export const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9]{1,4}$/;
 export const TICKET_KEY_PATTERN = /^([A-Z][A-Z0-9]{1,4})-(\d+)$/;
 
 export const TRASH_RETENTION_DAYS = 30;
+
+/** A project's Docs space holds Markdown docs (edited in Helm) and uploaded files. */
+export const DOCUMENT_KINDS = ['doc', 'file'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 export const CLAIM_EXPIRY_HOURS = 24;
 
 /** Preset colors for projects and epics. The UI maps each to a theme-aware token. */

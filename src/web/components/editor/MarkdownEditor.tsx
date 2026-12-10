@@ -5,9 +5,10 @@ import { cn } from 'cn';
 import { toast } from 'sonner';
 import type { TicketSummary } from '@shared/types';
 import { bootstrapQuery, searchQuery, ticketsQuery } from '@/lib/data';
-import { peekTicket } from '@/lib/nav';
+import { cachedDoc, docSearchQuery, openDoc } from '@/lib/docs';
+import { goTo, peekTicket } from '@/lib/nav';
 import { queryClient } from '@/lib/query';
-import { editorExtensions, type TicketHit } from './extensions';
+import { editorExtensions, type MentionHit } from './extensions';
 import { refreshTicketRefs, type TicketRefInfo } from './ticket-refs';
 
 /** Ticket keys in text become chips when their project exists; details come from cache. */
@@ -21,9 +22,30 @@ function resolveTicket(key: string): TicketRefInfo | null {
   return t ? { title: t.title, status: t.status } : {};
 }
 
-async function searchTickets(q: string): Promise<TicketHit[]> {
-  const hits = await queryClient.fetchQuery(searchQuery(q.trim()));
-  return hits.slice(0, 8);
+/** "@" suggestions: matching tickets, then docs. */
+async function searchMentions(q: string): Promise<MentionHit[]> {
+  const text = q.trim();
+  const [tickets, docs] = await Promise.all([
+    queryClient.fetchQuery(searchQuery(text)),
+    queryClient.fetchQuery(docSearchQuery(text)).catch(() => []),
+  ]);
+  return [
+    ...tickets.slice(0, 6).map((t) => ({ kind: 'ticket' as const, ...t })),
+    ...docs.slice(0, 4).map(({ document: d }) => ({
+      kind: 'doc' as const,
+      id: d.id,
+      title: d.title,
+      projectKey: d.projectKey,
+      file: d.file,
+    })),
+  ];
+}
+
+/** Opens a linked doc, finding its project from cache or the server. */
+function openLinkedDoc(id: string) {
+  const known = cachedDoc(id);
+  if (known) openDoc(known);
+  else goTo('/d/$docId', { docId: id });
 }
 
 export type UploadFiles = (
@@ -107,7 +129,8 @@ export default function MarkdownEditor({
       editable,
       placeholder,
       tickets: { resolve: resolveTicket, onOpen: (key) => peekTicket(key) },
-      searchTickets,
+      onOpenDoc: openLinkedDoc,
+      search: searchMentions,
       pickImage: onUploadFiles ? pickFiles : undefined,
     }),
     content: value,

@@ -198,14 +198,19 @@ ticket_links     (id, ticket_id, url, title, kind ('github_pr','github_commit','
                   created_at, created_by)
 comments         (id, ticket_id, body_md, kind CHECK IN ('comment','progress','completion'),
                   author, created_at, updated_at, deleted_at)
-attachments      (id, ticket_id, comment_id NULL, filename, mime, size, sha256,
-                  storage_path, created_at, created_by, deleted_at)
-activity         (id, ticket_id NULL, project_id, epic_id NULL, actor,
-                  action, changes JSON, created_at)               -- append-only
+documents        (id, project_id, kind CHECK IN ('doc','file'), title, body_md,
+                  version, pinned_at NULL, created_at, created_by,
+                  updated_at, updated_by, deleted_at)             -- v1.1 Project Docs
+attachments      (id, ticket_id NULL, document_id NULL, comment_id NULL, filename,
+                  mime, size, sha256, storage_path, created_at, created_by,
+                  deleted_at)                  -- exactly one of ticket_id / document_id
+activity         (id, ticket_id NULL, document_id NULL, project_id, epic_id NULL,
+                  actor, action, changes JSON, created_at)        -- append-only
 
 -- ── Search ───────────────────────────────────────────
 tickets_fts      FTS5(key, title, description_md, comments_text,
                       content='', tokenize='porter unicode61')    -- kept in sync by core
+documents_fts    FTS5(document_id UNINDEXED, project_id UNINDEXED, title, body)
 ```
 
 **Notes**
@@ -394,6 +399,7 @@ export function updateTicket(ctx: Ctx, key: string, input: UpdateTicketInput): T
 - **Attachments:**
   - `upload_attachment`: base64 content (≤ 10 MB over MCP), or a `url` that Helm fetches server-side (≤ 50 MB). Fetching is HTTPS-only and blocks private/loopback IPs to prevent SSRF.
   - `get_attachment`: text ≤ 256 KB is returned inline, images ≤ 5 MB as MCP image content, and anything else as metadata plus a **signed download URL** (HMAC of `attachment_id + expiry`, valid 15 minutes) so agents without cookies can fetch it.
+- **Docs (v1.1):** `list_docs` (optional full-text query), `get_doc`, `create_doc`, `update_doc` (with `expectedVersion` for optimistic concurrency), `edit_doc` (exact text replacement that must match once), `upload_file`, `delete_doc`, `restore_doc`, plus the `helm://doc/{id}` resource. `get_project` lists pinned docs and up to 20 recent ones. See [PROJECT_DOCS.md](./PROJECT_DOCS.md).
 - **Claims:** `start_work` sets `claimed_by_token_id`. A job every 15 minutes releases claims where neither the ticket nor its comments have been touched by the claiming token for 24 hours, and logs it to activity.
 - **Client config** (shown in Settings → API Tokens after creating one, with copy buttons per client):
   ```bash
@@ -465,13 +471,17 @@ POST   /api/tickets/:key/attachments?filename=   # raw body (not multipart), str
 DELETE /api/attachments/:id
 POST   /api/tickets/:key/relations         DELETE /api/relations/:id
 POST   /api/tickets/:key/links             DELETE /api/links/:id
-GET    /api/activity?ticket=&project=&agentsOnly=&actor=&cursor=
+GET    /api/projects/:key/docs             POST /api/projects/:key/docs
+POST   /api/projects/:key/docs/upload?filename=  # .md becomes a doc, anything else a file
+GET    /api/docs/search?q=&project=        GET|PATCH|DELETE /api/docs/:id  # PATCH baseVersion → 409 {current}
+POST   /api/docs/:id/attachments?filename=        # images pasted into a doc
+GET    /api/activity?ticket=&project=&document=&agentsOnly=&actor=&cursor=
 GET    /api/trash         POST /api/trash/:kind/:id/restore     DELETE /api/trash (step-up)
 /api/security (passkeys, sessions, recovery codes, password)
 GET    /api/tokens        POST /api/tokens (step-up)        DELETE /api/tokens/:id   # revoke
 ```
 
-Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and `forbidden` 403, with the body `{ error, message, hints[] }`. Domain events are emitted only after the outer transaction commits; nothing listens yet, and SSE in v1.1 will subscribe to them.
+Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and `forbidden` 403, with the body `{ error, message, hints[] }` (plus extra fields some errors carry, e.g. a doc conflict's `current`). Domain events are emitted only after the outer transaction commits; nothing listens yet, and SSE in v1.1 will subscribe to them.
 
 ---
 
@@ -483,6 +493,8 @@ Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and
 - Serving: `GET <base>/files/:id` with a session cookie, or `?sig=&exp=` for signed agent URLs.
   - Only PNG/JPEG/GIF/WebP and PDF are served `inline` with their type; everything else (SVG and HTML included) is served as `application/octet-stream` with `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`.
   - Supports `Range` for large files and PDFs.
+  - PDFs may be framed by Helm's own pages (the Docs viewer): they get `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`. Every other response keeps `DENY` / `'none'`.
+- Attachments belong to a ticket or (since v1.1) a document. A File-kind doc's stored file is its oldest attachment.
 - Images pasted into the editor upload immediately and are referenced in Markdown as `![name](attachment:<id>)`. The UI rewrites these to real URLs, and agents see stable references.
 - Deleting an attachment soft-deletes the row. The purge job removes the file after 30 days.
 

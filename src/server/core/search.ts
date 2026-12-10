@@ -64,7 +64,7 @@ export function searchTicketIds(ctx: Ctx, text: string, limit = 20): SearchHit[]
   return rows.map((r) => ({ ...r, snippet: markSnippet(r.snippet) }));
 }
 
-function markSnippet(raw: string) {
+export function markSnippet(raw: string) {
   const escaped = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return escaped.replace(/\u0001/g, '<mark>').replace(/\u0002/g, '</mark>');
 }

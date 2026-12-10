@@ -5,6 +5,9 @@ import {
   Columns3,
   Copy,
   Crosshair,
+  FilePlus,
+  FileText,
+  FileUp,
   FolderInput,
   FolderPlus,
   Keyboard,
@@ -21,6 +24,7 @@ import type { TicketSummary } from '@shared/types';
 import { PriorityIcon, StatusIcon } from '@/components/tickets/atoms';
 import type { PickerKind } from '@/components/tickets/pickers';
 import { config } from './config.ts';
+import { createDoc, uploadDocFiles } from './docs.ts';
 import { currentPeek, goTo, openTicketPage, routeContext, updateSearch } from './nav.ts';
 import { cachedTicket, deleteTicket } from './ops.ts';
 import { getTheme, setTheme } from './theme.ts';
@@ -35,7 +39,10 @@ export interface CommandContext {
   projectKey?: string;
   epicId?: string;
   view?: 'board' | 'list';
+  /** On a project's (or epic's) board or list. */
   onProjectView: boolean;
+  /** On a project's Docs list or one of its docs. */
+  onDocs: boolean;
 }
 
 export interface CommandDef {
@@ -58,14 +65,16 @@ export function commandContext(): CommandContext {
   const key = peekKey ?? pageKey ?? ui.focusedKey ?? undefined;
   const ticket = key ? cachedTicket(key) : undefined;
   const selected = ui.selected.map((k) => cachedTicket(k)).filter((t) => t !== undefined);
-  const onProjectView = routeId.includes('/p/');
+  const inProject = routeId.includes('/p/');
+  const onDocs = inProject && routeId.includes('/docs');
   return {
     ticket,
     tickets: selected.length ? selected : ticket ? [ticket] : [],
-    projectKey: params.key && onProjectView ? params.key.toUpperCase() : undefined,
+    projectKey: params.key && inProject ? params.key.toUpperCase() : undefined,
     epicId: params.epicId,
     view: search.view === 'list' ? 'list' : 'board',
-    onProjectView,
+    onProjectView: inProject && !onDocs,
+    onDocs,
   };
 }
 
@@ -185,6 +194,38 @@ export const COMMANDS: CommandDef[] = [
       }),
   },
   {
+    id: 'new-doc',
+    group: 'Create',
+    title: (c) => `New doc in ${c.projectKey}`,
+    icon: <FilePlus />,
+    shortcut: 'N',
+    keywords: 'document note page write',
+    when: (c) => Boolean(c.projectKey),
+    run: (c) => void createDoc(c.projectKey!),
+  },
+  {
+    id: 'upload-doc',
+    group: 'Create',
+    title: (c) => `Upload to ${c.projectKey} docs`,
+    icon: <FileUp />,
+    keywords: 'file pdf image attach import markdown',
+    when: (c) => Boolean(c.projectKey),
+    run: (c) => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.onchange = () => {
+        const files = Array.from(input.files ?? []);
+        if (files.length)
+          void uploadDocFiles(c.projectKey!, files).then((done) => {
+            if (!c.onDocs) goTo('/p/$key/docs', { key: c.projectKey! });
+            return done;
+          });
+      };
+      input.click();
+    },
+  },
+  {
     id: 'new-project',
     group: 'Create',
     title: 'New project',
@@ -204,6 +245,15 @@ export const COMMANDS: CommandDef[] = [
   },
 
   // Go to
+  {
+    id: 'go-docs',
+    group: 'Go to',
+    title: (c) => `${c.projectKey} docs`,
+    icon: <FileText />,
+    keywords: 'documents files planning',
+    when: (c) => Boolean(c.projectKey) && !c.onDocs,
+    run: (c) => goTo('/p/$key/docs', { key: c.projectKey! }),
+  },
   {
     id: 'go-focus',
     group: 'Go to',
@@ -251,10 +301,13 @@ export const COMMANDS: CommandDef[] = [
 export const commandTitle = (cmd: CommandDef, ctx: CommandContext) =>
   typeof cmd.title === 'function' ? cmd.title(ctx) : cmd.title;
 
-export function runCommand(id: string) {
+/** Runs a command if it applies here; says whether it did. */
+export function runCommand(id: string): boolean {
   const ctx = commandContext();
   const cmd = COMMANDS.find((c) => c.id === id);
-  if (cmd && (!cmd.when || cmd.when(ctx))) cmd.run(ctx);
+  if (!cmd || (cmd.when && !cmd.when(ctx))) return false;
+  cmd.run(ctx);
+  return true;
 }
 
 /** For the help sheet: every binding, grouped. */
@@ -265,6 +318,7 @@ export const SHORTCUT_SHEET: { group: string; items: [string, string][] }[] = [
       ['⌘K', 'Command palette'],
       ['/', 'Search'],
       ['C', 'New ticket'],
+      ['N', 'New doc (in a project)'],
       ['G then F / A / S', 'Go to Focus / Activity / Settings'],
       ['⌘Z', 'Undo last change'],
       ['?', 'This sheet'],

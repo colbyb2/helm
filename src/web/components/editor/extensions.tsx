@@ -1,6 +1,7 @@
 import { mergeAttributes, type AnyExtension, type Editor, type Range } from '@tiptap/core';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Image from '@tiptap/extension-image';
+import Link from '@tiptap/extension-link';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
@@ -23,9 +24,11 @@ import {
 } from 'lucide-react';
 import { STATUS_LABELS, type TicketStatus } from '@shared/constants';
 import { url } from '@/lib/config';
+import { DocIcon } from '@/components/docs/DocIcon';
 import { StatusIcon } from '@/components/tickets/atoms';
 import { lowlight } from './lowlight';
 import { createSuggest } from './suggest';
+import { DocRefs } from './doc-refs';
 import { TicketRefs, type TicketRefsOptions } from './ticket-refs';
 
 /**
@@ -46,18 +49,43 @@ const HelmImage = Image.extend({
 });
 
 /**
+ * Links to Helm docs are stored as `doc:<id>` (stable across renames, and
+ * agents pass the id to get_doc). They render as chips pointing at /d/<id>,
+ * which redirects to the doc wherever it lives.
+ */
+export const DOC_LINK = /^doc:([0-9a-f-]{36})$/i;
+
+const HelmLink = Link.extend({
+  renderHTML(props) {
+    const { HTMLAttributes } = props;
+    const m = DOC_LINK.exec(String(HTMLAttributes.href ?? ''));
+    if (!m) return this.parent!(props);
+    return [
+      'a',
+      mergeAttributes(HTMLAttributes, {
+        href: url(`/d/${m[1]}`),
+        target: null,
+        rel: null,
+        class: 'helm-doc-ref',
+        'data-doc-ref': m[1],
+      }),
+      0,
+    ];
+  },
+});
+
+/**
  * The document schema: what Markdown can express. Shared by the editor and
  * the round-trip test (tests/editor), so they can't drift apart.
  */
 export function schemaExtensions(opts: { editable?: boolean } = {}): AnyExtension[] {
   return [
-    StarterKit.configure({
-      codeBlock: false,
-      link: {
-        openOnClick: !opts.editable,
-        autolink: true,
-        HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
-      },
+    StarterKit.configure({ codeBlock: false, link: false }),
+    HelmLink.configure({
+      openOnClick: !opts.editable,
+      autolink: true,
+      HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
+      isAllowedUri: (uri, ctx) => DOC_LINK.test(uri) || ctx.defaultValidate(uri),
     }),
     CodeBlockLowlight.configure({ lowlight, defaultLanguage: null }),
     TaskList,
@@ -196,7 +224,7 @@ const SlashMenu = (pickImage?: () => void) =>
     empty: () => null,
   });
 
-// ── "@" ticket mentions ─────────────────────────────────────────────────────
+// ── "@" mentions: tickets and docs ──────────────────────────────────────────
 
 export interface TicketHit {
   key: string;
@@ -204,25 +232,61 @@ export interface TicketHit {
   status: TicketStatus;
 }
 
-const TicketMention = (search: (q: string) => Promise<TicketHit[]>) =>
-  createSuggest<TicketHit>({
-    name: 'tickets',
+export interface DocHit {
+  id: string;
+  title: string;
+  projectKey: string;
+  file: { mime: string } | null;
+}
+
+export type MentionHit = ({ kind: 'ticket' } & TicketHit) | ({ kind: 'doc' } & DocHit);
+
+const Mention = (search: (q: string) => Promise<MentionHit[]>) =>
+  createSuggest<MentionHit>({
+    name: 'mentions',
     char: '@',
-    label: 'Link a ticket',
+    label: 'Link a ticket or doc',
     items: (query) => (query.trim() ? search(query) : []),
-    // Stored as the plain key, which renders as a chip.
-    pick: (editor, range, t) => editor.chain().focus().insertContentAt(range, `${t.key} `).run(),
-    itemKey: (t) => t.key,
-    render: (t) => (
-      <>
-        <StatusIcon status={t.status} />
-        <span className="font-mono text-xs text-mist">{t.key}</span>
-        <span className="min-w-0 flex-1 truncate" title={STATUS_LABELS[t.status]}>
-          {t.title}
-        </span>
-      </>
-    ),
-    empty: (q) => (q.trim() ? `No tickets match “${q}”` : 'Type to find a ticket…'),
+    pick: (editor, range, hit) => {
+      if (hit.kind === 'ticket') {
+        // Stored as the plain key, which renders as a chip.
+        editor.chain().focus().insertContentAt(range, `${hit.key} `).run();
+        return;
+      }
+      editor
+        .chain()
+        .focus()
+        .insertContentAt(range, [
+          {
+            type: 'text',
+            text: hit.title,
+            marks: [{ type: 'link', attrs: { href: `doc:${hit.id}` } }],
+          },
+          { type: 'text', text: ' ' },
+        ])
+        .run();
+    },
+    itemKey: (hit) => (hit.kind === 'ticket' ? hit.key : hit.id),
+    render: (hit) =>
+      hit.kind === 'ticket' ? (
+        <>
+          <StatusIcon status={hit.status} />
+          <span className="font-mono text-xs text-mist">{hit.key}</span>
+          <span className="min-w-0 flex-1 truncate" title={STATUS_LABELS[hit.status]}>
+            {hit.title}
+          </span>
+        </>
+      ) : (
+        <>
+          <DocIcon
+            doc={{ file: hit.file ? { attachmentId: '', size: 0, ...hit.file } : null }}
+            size={14}
+          />
+          <span className="min-w-0 flex-1 truncate">{hit.title}</span>
+          <span className="font-mono text-xs text-mist">{hit.projectKey}</span>
+        </>
+      ),
+    empty: (q) => (q.trim() ? `Nothing matches “${q}”` : 'Type to find a ticket or doc…'),
   });
 
 // ── Everything the interactive editor uses ──────────────────────────────────
@@ -231,14 +295,16 @@ export function editorExtensions(opts: {
   editable: boolean;
   placeholder?: string;
   tickets: TicketRefsOptions;
-  searchTickets: (q: string) => Promise<TicketHit[]>;
+  onOpenDoc: (id: string) => void;
+  search: (q: string) => Promise<MentionHit[]>;
   pickImage?: () => void;
 }): AnyExtension[] {
   const list = [
     ...schemaExtensions({ editable: opts.editable }),
     Placeholder.configure({ placeholder: opts.placeholder ?? '' }),
     TicketRefs.configure(opts.tickets),
+    DocRefs.configure({ onOpen: opts.onOpenDoc }),
   ];
-  if (opts.editable) list.push(SlashMenu(opts.pickImage), TicketMention(opts.searchTickets));
+  if (opts.editable) list.push(SlashMenu(opts.pickImage), Mention(opts.search));
   return list;
 }

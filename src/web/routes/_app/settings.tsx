@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import {
   ArchiveRestore,
+  FileText,
   KeyRound,
   LogOut,
   MessageSquare,
@@ -39,7 +40,7 @@ import type { SecurityOverview } from '@shared/schemas/auth';
 import { TRASH_RETENTION_DAYS } from '@shared/constants';
 import { ColorDot } from '@/components/tickets/atoms';
 import { trashQuery, useBootstrap } from '@/lib/data';
-import { peekTicket } from '@/lib/nav';
+import { goTo, peekTicket } from '@/lib/nav';
 import { deleteProject, restoreTicket, updateProject } from '@/lib/ops';
 
 export const Route = createFileRoute('/_app/settings')({
@@ -507,6 +508,21 @@ function TrashSection() {
     },
     onError: reportError,
   });
+  const restoreDocument = useMutation({
+    mutationFn: (item: { id: string; projectKey: string }) =>
+      api(`/api/trash/document/${item.id}/restore`, { method: 'POST' }).then(() => item),
+    onSuccess: (item) => {
+      void qc.invalidateQueries({ queryKey: ['trash'] });
+      void qc.invalidateQueries({ queryKey: ['docs'] });
+      toast('Doc restored', {
+        action: {
+          label: 'Open',
+          onClick: () => goTo('/p/$key/docs/$docId', { key: item.projectKey, docId: item.id }),
+        },
+      });
+    },
+    onError: reportError,
+  });
   const empty = useMutation({
     mutationFn: () => reauth(() => api('/api/trash', { method: 'DELETE' })),
     onSuccess: () => {
@@ -519,7 +535,7 @@ function TrashSection() {
   return (
     <Section
       title="Trash"
-      description={`Deleted tickets and comments are kept for ${TRASH_RETENTION_DAYS} days, then removed.`}
+      description={`Deleted tickets, comments and docs are kept for ${TRASH_RETENTION_DAYS} days, then removed.`}
       action={
         items.length > 0 && (
           <Button
@@ -541,15 +557,25 @@ function TrashSection() {
           <Row key={`${item.kind}:${item.id}`}>
             {item.kind === 'ticket' ? (
               <Ticket size={15} className="shrink-0 text-mist" />
-            ) : (
+            ) : item.kind === 'comment' ? (
               <MessageSquare size={15} className="shrink-0 text-mist" />
+            ) : (
+              <FileText size={15} className="shrink-0 text-mist" />
             )}
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm">
-                <span className="font-mono text-xs text-mist">{item.ticketKey}</span> {item.title}
+                <span className="font-mono text-xs text-mist">
+                  {item.kind === 'document' ? item.projectKey : item.ticketKey}
+                </span>{' '}
+                {item.title}
               </p>
               <p className="text-xs text-mist">
-                {item.kind === 'comment' ? 'Comment · ' : ''}deleted {timeAgo(item.deletedAt)}
+                {item.kind === 'comment'
+                  ? 'Comment · '
+                  : item.kind === 'document'
+                    ? `${item.documentKind === 'doc' ? 'Doc' : 'File'} · `
+                    : ''}
+                deleted {timeAgo(item.deletedAt)}
               </p>
             </div>
             <Button
@@ -559,7 +585,8 @@ function TrashSection() {
                 if (item.kind === 'ticket') {
                   await restoreTicket(item.ticketKey);
                   peekTicket(item.ticketKey);
-                } else restoreComment.mutate(item.id);
+                } else if (item.kind === 'comment') restoreComment.mutate(item.id);
+                else restoreDocument.mutate({ id: item.id, projectKey: item.projectKey });
               }}
             >
               <RotateCcw /> Restore

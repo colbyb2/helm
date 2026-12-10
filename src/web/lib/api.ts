@@ -4,10 +4,18 @@ import { url } from './config.ts';
 export class ApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string, message: string) {
+  /** The full error body, for responses that carry details (e.g. a conflict's current state). */
+  data: Record<string, unknown> | null;
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    data: Record<string, unknown> | null = null,
+  ) {
     super(message);
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -38,6 +46,7 @@ export async function api<T = unknown>(
       res.status,
       typeof data?.error === 'string' ? data.error : 'http_error',
       typeof data?.message === 'string' ? data.message : `Request failed (${res.status}).`,
+      data,
     );
   }
   return data as T;
