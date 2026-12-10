@@ -280,7 +280,7 @@ function DocEditor({ doc }: { doc: DocumentDetail }) {
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            document.querySelector<HTMLElement>('.helm-doc-body .ProseMirror')?.focus();
+            focusBodyWhenReady();
           }
         }}
         onBlur={() => {
@@ -492,4 +492,14 @@ function DocMenu({ doc, onRename }: { doc: DocumentDetail; onRename: () => void 
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/**
+ * Moves focus from the title into the body. The editor is lazy-loaded, so on
+ * a slow first load it may not exist yet: keep trying for a couple of seconds.
+ */
+function focusBodyWhenReady(deadline = performance.now() + 2000) {
+  const body = document.querySelector<HTMLElement>('.helm-doc-body .ProseMirror');
+  if (body) body.focus();
+  else if (performance.now() < deadline) requestAnimationFrame(() => focusBodyWhenReady(deadline));
 }
