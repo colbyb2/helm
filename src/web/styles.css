@@ -162,6 +162,11 @@
   #root {
     height: 100%;
   }
+  /* Installed on a phone, keep content clear of the home indicator and notch. */
+  #root {
+    box-sizing: border-box;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
   body {
     background: var(--ink);
     color: var(--chart);
@@ -294,6 +299,96 @@
     padding: 0;
     font-size: inherit;
   }
+  /* Syntax highlighting (highlight.js classes from lowlight), from theme tokens. */
+  .helm-prose pre .hljs-comment,
+  .helm-prose pre .hljs-quote {
+    color: var(--mist);
+    font-style: italic;
+  }
+  .helm-prose pre .hljs-keyword,
+  .helm-prose pre .hljs-selector-tag,
+  .helm-prose pre .hljs-built_in,
+  .helm-prose pre .hljs-meta {
+    color: var(--c-violet);
+  }
+  .helm-prose pre .hljs-string,
+  .helm-prose pre .hljs-regexp,
+  .helm-prose pre .hljs-addition {
+    color: var(--c-green);
+  }
+  .helm-prose pre .hljs-number,
+  .helm-prose pre .hljs-literal,
+  .helm-prose pre .hljs-symbol {
+    color: var(--c-orange);
+  }
+  .helm-prose pre .hljs-title,
+  .helm-prose pre .hljs-section,
+  .helm-prose pre .hljs-function .hljs-title {
+    color: var(--c-blue);
+  }
+  .helm-prose pre .hljs-type,
+  .helm-prose pre .hljs-class .hljs-title,
+  .helm-prose pre .hljs-attr,
+  .helm-prose pre .hljs-attribute,
+  .helm-prose pre .hljs-variable,
+  .helm-prose pre .hljs-template-variable {
+    color: var(--c-amber);
+  }
+  .helm-prose pre .hljs-name,
+  .helm-prose pre .hljs-tag,
+  .helm-prose pre .hljs-deletion {
+    color: var(--c-red);
+  }
+  .helm-prose pre .hljs-emphasis {
+    font-style: italic;
+  }
+  .helm-prose pre .hljs-strong {
+    font-weight: 600;
+  }
+
+  /* "WEB-42" in text: a chip that opens the ticket. */
+  .helm-ticket-ref {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    white-space: nowrap;
+    padding: 0.05em 0.4em 0.05em 1.05em;
+    border-radius: 4px;
+    background: var(--deck);
+    border: 1px solid var(--rigging);
+    color: var(--chart);
+    cursor: pointer;
+    background-image: radial-gradient(
+      circle at 0.5em 50%,
+      var(--ref-dot, var(--mist)) 0.18em,
+      transparent 0.2em
+    );
+  }
+  .helm-ticket-ref:hover {
+    border-color: var(--rigging-strong);
+  }
+  .ProseMirror[contenteditable='true'] .helm-ticket-ref {
+    cursor: text;
+  }
+  .helm-ticket-ref[data-status='backlog'] {
+    --ref-dot: var(--status-backlog);
+  }
+  .helm-ticket-ref[data-status='todo'] {
+    --ref-dot: var(--status-todo);
+  }
+  .helm-ticket-ref[data-status='in_progress'] {
+    --ref-dot: var(--status-progress);
+  }
+  .helm-ticket-ref[data-status='in_review'] {
+    --ref-dot: var(--status-review);
+  }
+  .helm-ticket-ref[data-status='done'] {
+    --ref-dot: var(--status-done);
+  }
+  .helm-ticket-ref[data-status='canceled'] {
+    --ref-dot: var(--status-canceled);
+    text-decoration: line-through;
+  }
+
   .helm-prose blockquote {
     border-left: 2px solid var(--rigging-strong);
     padding-left: 0.9em;

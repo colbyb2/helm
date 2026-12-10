@@ -58,6 +58,14 @@ describe('HTTP app under /helm', () => {
     }
   });
 
+  it('serves a PWA manifest scoped to the base path', async () => {
+    const res = await get('/helm/manifest.webmanifest');
+    expect(res.headers.get('content-type')).toContain('application/manifest+json');
+    const m = await res.json();
+    expect(m).toMatchObject({ start_url: '/helm/', scope: '/helm/', display: 'standalone' });
+    expect(m.icons.map((i: { src: string }) => i.src)).toContain('/helm/icons/icon-512.png');
+  });
+
   it('keeps server namespaces out of the SPA fallback', async () => {
     for (const path of ['/helm/api/nope', '/helm/mcp', '/helm/auth/x', '/helm/files/1']) {
       const res = await get(path);

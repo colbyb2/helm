@@ -160,7 +160,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {showPeek && (
         <aside
-          className="fixed inset-0 z-40 flex flex-col bg-ink md:static md:z-auto md:w-[min(560px,45vw)] md:shrink-0 md:border-l md:border-rigging md:bg-hull/40 animate-in fade-in-0 md:slide-in-from-right-4"
+          className="fixed inset-0 z-40 flex flex-col bg-ink pb-[env(safe-area-inset-bottom)] md:static md:z-auto md:pb-0 md:w-[min(560px,45vw)] md:shrink-0 md:border-l md:border-rigging md:bg-hull/40 animate-in fade-in-0 md:slide-in-from-right-4"
           aria-label={`Ticket ${peek}`}
         >
           <TicketView key={peek} ticketKey={peek} mode="peek" onClose={() => peekTicket(null)} />

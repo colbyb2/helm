@@ -12,7 +12,8 @@ admin.example.com {
 
 	# Optional: protect another app on the same host with Helm's login.
 	# Requires HELM_COOKIE_PATH=/ so the session cookie reaches this path.
-	# (Available once the auth phase ships.)
+	# Signed-out visitors are redirected to Helm's login and back again;
+	# the app receives X-Helm-User: owner on every request that gets through.
 	#
 	# handle /otherapp* {
 	# 	forward_auth 127.0.0.1:3100 {

@@ -1,32 +1,30 @@
 import { useEffect, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { Markdown } from '@tiptap/markdown';
-import StarterKit from '@tiptap/starter-kit';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { TableKit } from '@tiptap/extension-table';
-import Image from '@tiptap/extension-image';
-import { Placeholder } from '@tiptap/extensions';
-import { mergeAttributes, type Editor } from '@tiptap/core';
+import type { Editor } from '@tiptap/core';
 import { cn } from 'cn';
 import { toast } from 'sonner';
-import { attachmentUrl } from '@/lib/ops';
+import type { TicketSummary } from '@shared/types';
+import { bootstrapQuery, searchQuery, ticketsQuery } from '@/lib/data';
+import { peekTicket } from '@/lib/nav';
+import { queryClient } from '@/lib/query';
+import { editorExtensions, type TicketHit } from './extensions';
+import { refreshTicketRefs, type TicketRefInfo } from './ticket-refs';
 
-/**
- * Images are stored in Markdown as `attachment:<id>` (stable for agents);
- * only the rendered <img> points at the real URL.
- */
-const HelmImage = Image.extend({
-  renderHTML({ HTMLAttributes }) {
-    const src = String(HTMLAttributes.src ?? '');
-    return [
-      'img',
-      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
-        src: src.startsWith('attachment:') ? attachmentUrl(src.slice('attachment:'.length)) : src,
-        loading: 'lazy',
-      }),
-    ];
-  },
-});
+/** Ticket keys in text become chips when their project exists; details come from cache. */
+function resolveTicket(key: string): TicketRefInfo | null {
+  const projectKey = key.slice(0, key.indexOf('-'));
+  const projects = queryClient.getQueryData(bootstrapQuery.queryKey)?.projects ?? [];
+  if (!projects.some((p) => p.key === projectKey)) return null;
+  const t = queryClient
+    .getQueryData<TicketSummary[]>(ticketsQuery(projectKey).queryKey)
+    ?.find((x) => x.key === key);
+  return t ? { title: t.title, status: t.status } : {};
+}
+
+async function searchTickets(q: string): Promise<TicketHit[]> {
+  const hits = await queryClient.fetchQuery(searchQuery(q.trim()));
+  return hits.slice(0, 8);
+}
 
 export type UploadFiles = (
   files: File[],
@@ -44,6 +42,8 @@ export interface MarkdownEditorProps {
   className?: string;
   /** Enables pasting/dropping files: images go inline, others just attach. */
   onUploadFiles?: UploadFiles;
+  /** Accessible name for an editable editor, e.g. "Description". */
+  label?: string;
 }
 
 /**
@@ -61,6 +61,7 @@ export default function MarkdownEditor({
   autoFocus,
   className,
   onUploadFiles,
+  label,
 }: MarkdownEditorProps) {
   // The last Markdown this editor produced or loaded, to tell our own
   // updates apart from outside ones (an agent editing the same ticket).
@@ -89,22 +90,26 @@ export default function MarkdownEditor({
     return true;
   }
 
+  /** "/" → Image or file: a file picker, then the same path as paste. */
+  function pickFiles() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.onchange = () => {
+      const files = Array.from(input.files ?? []);
+      if (files.length) insertFiles(files);
+    };
+    input.click();
+  }
+
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        link: {
-          openOnClick: !editable,
-          autolink: true,
-          HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
-        },
-      }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      TableKit,
-      HelmImage,
-      Markdown,
-      Placeholder.configure({ placeholder: placeholder ?? '' }),
-    ],
+    extensions: editorExtensions({
+      editable,
+      placeholder,
+      tickets: { resolve: resolveTicket, onOpen: (key) => peekTicket(key) },
+      searchTickets,
+      pickImage: onUploadFiles ? pickFiles : undefined,
+    }),
     content: value,
     contentType: 'markdown',
     editable,
@@ -112,7 +117,12 @@ export default function MarkdownEditor({
     immediatelyRender: true,
     shouldRerenderOnTransaction: false,
     editorProps: {
-      attributes: { class: 'helm-prose outline-none' },
+      attributes: {
+        class: 'helm-prose outline-none',
+        ...(editable && label
+          ? { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label }
+          : {}),
+      },
       handlePaste: (_view, event) => {
         const files = Array.from(event.clipboardData?.files ?? []);
         return files.length > 0 && insertFiles(files);
@@ -158,6 +168,15 @@ export default function MarkdownEditor({
   useEffect(() => {
     editor?.setEditable(editable);
   }, [editor, editable]);
+
+  // Chips show titles and status from cached ticket lists; refresh as those load.
+  useEffect(() => {
+    if (!editor) return;
+    return queryClient.getQueryCache().subscribe((e) => {
+      if (e.type === 'updated' && e.query.queryKey[0] === 'tickets' && !editor.isDestroyed)
+        refreshTicketRefs(editor.view);
+    });
+  }, [editor]);
 
   return <EditorContent editor={editor} className={cn('min-w-0', className)} />;
 }

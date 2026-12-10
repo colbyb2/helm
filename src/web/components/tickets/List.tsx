@@ -1,4 +1,5 @@
-import { memo, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from 'cn';
 import { Check, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import {
@@ -120,49 +121,148 @@ export function List({
       return next;
     });
 
+  const showEpic = grouping !== 'epic' && !epicId;
+  const header = (g: Group, sticky: boolean) => (
+    <GroupHeader
+      group={g}
+      collapsed={collapsed.has(g.id)}
+      sticky={sticky}
+      onToggle={() => toggle(g.id)}
+      onAdd={() => openQuickCreate({ projectKey, epicId, ...g.create })}
+    />
+  );
+
   if (tickets.length === 0) return null;
+
+  if (visible.length > VIRTUALIZE_OVER)
+    return <VirtualRows groups={shown} collapsed={collapsed} showEpic={showEpic} header={header} />;
 
   return (
     <div className="pb-24">
-      {shown.map((g) => {
-        const isCollapsed = collapsed.has(g.id);
-        return (
-          <section key={g.id}>
-            <header className="group sticky top-0 z-[1] flex h-9 items-center gap-2 border-b border-rigging bg-hull/95 pr-3 pl-2 backdrop-blur">
-              <button
-                type="button"
-                onClick={() => toggle(g.id)}
-                className="flex h-7 items-center gap-2 rounded px-1.5 hover:bg-deck"
-                aria-expanded={!isCollapsed}
-              >
-                <ChevronRight
-                  size={13}
-                  className={cn('text-mist transition-transform', !isCollapsed && 'rotate-90')}
-                />
-                {g.icon}
-                <span className="text-sm font-medium">{g.label}</span>
-                <span className="text-sm text-mist tabular-nums">{g.tickets.length}</span>
-              </button>
-              {g.create && !CLOSED_STATUSES.includes(g.id as TicketStatus) && (
-                <button
-                  type="button"
-                  onClick={() => openQuickCreate({ projectKey, epicId, ...g.create })}
-                  className="ml-auto grid size-6 place-items-center rounded text-mist opacity-0 group-hover:opacity-100 hover:bg-deck hover:text-chart focus-visible:opacity-100"
-                  aria-label={`New ticket in ${g.label}`}
-                >
-                  <Plus size={14} />
-                </button>
-              )}
-            </header>
-            {!isCollapsed &&
-              g.tickets.map((t) => (
-                <Row key={t.key} ticket={t} showEpic={grouping !== 'epic' && !epicId} />
-              ))}
-          </section>
-        );
-      })}
+      {shown.map((g) => (
+        <section key={g.id}>
+          {header(g, true)}
+          {!collapsed.has(g.id) &&
+            g.tickets.map((t) => <Row key={t.key} ticket={t} showEpic={showEpic} />)}
+        </section>
+      ))}
       <BulkBar />
     </div>
+  );
+}
+
+/** Long lists render only the rows on screen (TECH_SPEC §6.4). */
+const VIRTUALIZE_OVER = 300;
+const ROW_HEIGHT = 40;
+const HEADER_HEIGHT = 36;
+
+type Item = { kind: 'header'; group: Group } | { kind: 'row'; ticket: TicketSummary };
+
+function VirtualRows({
+  groups,
+  collapsed,
+  showEpic,
+  header,
+}: {
+  groups: Group[];
+  collapsed: Set<string>;
+  showEpic: boolean;
+  header: (g: Group, sticky: boolean) => React.ReactNode;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const items = useMemo<Item[]>(
+    () =>
+      groups.flatMap((g) => [
+        { kind: 'header' as const, group: g },
+        ...(collapsed.has(g.id) ? [] : g.tickets.map((t) => ({ kind: 'row' as const, ticket: t }))),
+      ]),
+    [groups, collapsed],
+  );
+  const virtual = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => root.current?.parentElement ?? null,
+    estimateSize: (i) => (items[i]!.kind === 'header' ? HEADER_HEIGHT : ROW_HEIGHT),
+    overscan: 12,
+  });
+
+  // J/K can move to a row that isn't rendered yet: bring it into view.
+  const focusedKey = useUi((s) => s.focusedKey);
+  useEffect(() => {
+    if (!focusedKey) return;
+    const i = items.findIndex((it) => it.kind === 'row' && it.ticket.key === focusedKey);
+    if (i !== -1) virtual.scrollToIndex(i, { align: 'auto' });
+  }, [focusedKey, items, virtual]);
+
+  return (
+    <div ref={root} className="pb-24">
+      <div className="relative" style={{ height: virtual.getTotalSize() }}>
+        {virtual.getVirtualItems().map((v) => {
+          const item = items[v.index]!;
+          return (
+            <div
+              key={item.kind === 'header' ? `h:${item.group.id}` : item.ticket.key}
+              className="absolute inset-x-0 top-0"
+              style={{ transform: `translateY(${v.start}px)` }}
+            >
+              {item.kind === 'header' ? (
+                header(item.group, false)
+              ) : (
+                <Row ticket={item.ticket} showEpic={showEpic} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <BulkBar />
+    </div>
+  );
+}
+
+function GroupHeader({
+  group: g,
+  collapsed,
+  sticky,
+  onToggle,
+  onAdd,
+}: {
+  group: Group;
+  collapsed: boolean;
+  sticky: boolean;
+  onToggle: () => void;
+  onAdd: () => void;
+}) {
+  return (
+    <header
+      className={cn(
+        'group flex h-9 items-center gap-2 border-b border-rigging bg-hull/95 pr-3 pl-2 backdrop-blur',
+        sticky && 'sticky top-0 z-[1]',
+      )}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex h-7 items-center gap-2 rounded px-1.5 hover:bg-deck"
+        aria-expanded={!collapsed}
+      >
+        <ChevronRight
+          size={13}
+          className={cn('text-mist transition-transform', !collapsed && 'rotate-90')}
+        />
+        {g.icon}
+        <span className="text-sm font-medium">{g.label}</span>
+        <span className="text-sm text-mist tabular-nums">{g.tickets.length}</span>
+      </button>
+      {g.create && !CLOSED_STATUSES.includes(g.id as TicketStatus) && (
+        <button
+          type="button"
+          onClick={onAdd}
+          className="ml-auto grid size-6 place-items-center rounded text-mist opacity-0 group-hover:opacity-100 hover:bg-deck hover:text-chart focus-visible:opacity-100"
+          aria-label={`New ticket in ${g.label}`}
+        >
+          <Plus size={14} />
+        </button>
+      )}
+    </header>
   );
 }
 

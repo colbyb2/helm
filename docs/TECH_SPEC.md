@@ -229,7 +229,7 @@ The same Docker image must work at `/`, `/helm`, or any other path, so the base 
 - Vite builds with `base: './'`, so all asset URLs are relative.
 - At startup the server reads `index.html` once and injects `<base href="/helm/">` plus `window.__HELM__ = { basePath, version }`.
 - TanStack Router uses `basepath` from that config, and the API client prefixes it.
-- The PWA manifest is generated per request with the right `start_url` and `scope`.
+- The PWA manifest (`<base>/manifest.webmanifest`) is generated per request with the right `id`, `start_url` and `scope`. Icons: 192, 512 and a maskable 512, plus a 180 px `apple-touch-icon`, rendered from the logo by `scripts/generate-icons.ts`. There's no service worker, since offline use isn't a goal. `theme-color` follows the app theme, and installed-app content respects the safe-area insets.
 
 ### 6.2 Data loading strategy (what makes it feel instant)
 
@@ -259,18 +259,20 @@ Single-user data is small, so we load generously and filter locally:
 - **UI state** that isn't server data (palette, selection, J/K order, last undo) lives in a tiny `useSyncExternalStore` store, so commands outside React can read and change it.
 - **Ordering:** a menu status change or a multi-line paste computes fractional keys on the client when the project's ticket list is cached, so the optimistic position matches the server's. Otherwise the server picks.
 - **Filters** are short URL params (`?status=todo,in_progress&priority=4&q=…`), applied client-side to the cached index.
-- **Deferred to Phase 5 polish:** `@WEB-42` ticket-reference chips in the editor, list virtualization over ~300 rows, and syntax highlighting in code blocks.
+- **Done in Phase 5:** ticket-reference chips, list virtualization over 300 rows, and code-block syntax highlighting (see §6.5).
 
 ### 6.4 Performance budget
 
-- Initial JS ≤ **200 KB gzipped**. The editor (Tiptap), dnd-kit, and the settings pages are lazy-loaded chunks. Measured (Phase 3): ~180 KB JS + 11 KB CSS on first load; the editor chunk (~160 KB) loads the first time a ticket opens, and is prefetched on hover.
+- Initial JS ≤ **200 KB gzipped**. The editor (Tiptap), dnd-kit, and the settings pages are lazy-loaded chunks. Measured (Phase 5): **~176 KB JS + 12 KB CSS** on first load. The editor chunk (~189 KB, including syntax highlighting and the `/` and `@` menus) loads the first time a ticket opens, and is prefetched on hover.
 - Hashed assets served with `Cache-Control: immutable, max-age=1y`. `index.html` is `no-cache`.
-- Lists over ~300 rows are virtualized (`@tanstack/react-virtual`).
+- Lists over 300 rows are virtualized (`@tanstack/react-virtual`). Rows have a fixed height, and group headers stop being sticky in that mode. J/K scrolls the focused row into view.
 - Animations stick to transform/opacity only.
 
 ### 6.5 Editor (Markdown round-trip)
 
-- Tiptap v3 with StarterKit, task lists, tables, code blocks (lowlight, lazy grammars), links, images, and a custom **ticket-reference node** (`WEB-42` → chip).
+- Tiptap v3 with StarterKit, task lists, tables, code blocks (lowlight with a curated set of 13 grammars), links and images. One shared module (`components/editor/extensions.tsx`) defines the schema, used by both the editor and the round-trip test.
+- **Ticket references:** a plain `WEB-42` in text renders as a chip showing the ticket's status, through a ProseMirror _decoration_, not a node. The Markdown keeps the plain key, so round-trips are unaffected and agents read and write keys naturally. Only keys of existing projects become chips (so `UTF-8` stays text). Click a chip to open the ticket (⌘/Ctrl-click while editing). Typing `@` searches tickets and inserts the key.
+- **`/` menu:** text, headings, lists, to-do list, code block, quote, table, divider, and image or file upload.
 - **Markdown is the stored format.** The editor parses Markdown on load and serializes it on save (debounced autosave, ~800ms).
 - **Risk:** Markdown round-trips can subtly rewrite content (list markers, escaping). **Spike result (Phase 0): resolved.** `tests/editor/markdown-roundtrip.test.ts` covers paragraphs and inline marks, headings, nested and ordered lists, task lists, links, code blocks, quotes, images, tables, rules, and a realistic agent progress comment. Every case is a fixed point after one save and preserves content. The only change is cosmetic column padding in tables. Milkdown is no longer needed as a fallback.
 
@@ -490,12 +492,12 @@ Core errors map to HTTP as `not_found` 404, `validation` 400, `conflict` 409 and
 
 In-process `setInterval`s, all idempotent and safe to run at startup:
 
-| Job             | Interval                    | Purpose                                                                    |
-| --------------- | --------------------------- | -------------------------------------------------------------------------- |
-| Trash purge     | 6h                          | Hard-delete rows (and files) where `deleted_at` > 30 days                  |
-| Claim expiry    | 15m                         | Release stale agent claims                                                 |
-| Session cleanup | 24h                         | Delete expired sessions                                                    |
-| Backup (v1.1)   | daily at `HELM_BACKUP_HOUR` | `VACUUM INTO /data/backups/helm-YYYYMMDD.db`; keep the last N (default 14) |
+| Job             | Interval                    | Purpose                                                                      |
+| --------------- | --------------------------- | ---------------------------------------------------------------------------- |
+| Trash purge     | 24h                         | Hard-delete rows where `deleted_at` > 30 days, then sweep unreferenced files |
+| Claim expiry    | 15m                         | Release stale agent claims                                                   |
+| Session cleanup | 24h                         | Delete expired sessions                                                      |
+| Backup (v1.1)   | daily at `HELM_BACKUP_HOUR` | `VACUUM INTO /data/backups/helm-YYYYMMDD.db`; keep the last N (default 14)   |
 
 Backups cover the DB. Attachments are immutable files, so `rsync`/`restic` of `/data` is enough off-box. Docs will recommend backing up the whole `/data` folder.
 
@@ -524,9 +526,9 @@ All via environment variables, validated at boot (Zod). Helm fails fast with cle
 
 ### Docker image
 
-- Multi-stage build: `node:22-bookworm-slim` builder (install, `vite build`, `tsc`) → slim runtime with production deps only. Runs as a non-root `helm` user.
+- Multi-stage build: a `node:24-bookworm-slim` builder (install, `vite build`) → a slim runtime with production deps only. TypeScript runs directly, with no `tsc` step. Runs as the non-root `node` user.
 - `HEALTHCHECK` hits `<base>/healthz` (checks the DB with `SELECT 1`).
-- Measured (Phase 0): **~52 MiB container memory at idle**, image **~430 MB**. Most of the image is the Node runtime itself (the binary alone is 118 MB); the app and its dependencies add ~65 MB. An Alpine base could roughly halve it if that ever matters.
+- Measured: **~52 MiB container memory at idle** (Phase 0). The image is **~470 MB** (Phase 5, after adding the MCP SDK); a local build plus smoke test passed, and so did the health check. Most of the image is the Node runtime itself (the binary alone is 118 MB); the app and its dependencies add ~65 MB. An Alpine base could roughly halve it if that ever matters.
 
 ### docker-compose.yml
 
@@ -554,18 +556,18 @@ services:
 
 ## 15. Security Summary
 
-| Threat                            | Control                                                                                                                     |
-| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Unauthenticated access            | Every route except `/auth/login`, `/auth/setup` (pre-setup only), `/healthz`, and static assets requires a session or token |
-| Credential stuffing / brute force | Passkeys preferred; Argon2id; TOTP; per-IP backoff                                                                          |
-| Session theft                     | HttpOnly + Secure cookies; hashed IDs at rest; revocable; step-up for sensitive actions                                     |
-| CSRF                              | SameSite=Lax + Origin check                                                                                                 |
-| XSS                               | Markdown sanitized on render (DOMPurify); strict CSP (`script-src 'self'`); user files never served inline as HTML/SVG      |
-| Leaked agent token                | Scoped, project-restricted, expirable, revocable; last-used IP visible; soft deletes only                                   |
-| Over-privileged agent             | `read` / `read-write` / `read-write-delete` scopes enforced in core                                                         |
-| SSRF via attachment URL fetch     | HTTPS only, private IP ranges blocked, size + time limits                                                                   |
-| Open redirect                     | `next` param must be same-host                                                                                              |
-| Data loss                         | WAL + transactions; pre-migration snapshots; daily backups (v1.1); trash                                                    |
+| Threat                            | Control                                                                                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unauthenticated access            | Every route except `/auth/login`, `/auth/setup` (pre-setup only), `/healthz`, and static assets requires a session or token                     |
+| Credential stuffing / brute force | Passkeys preferred; Argon2id; TOTP; per-IP backoff                                                                                              |
+| Session theft                     | HttpOnly + Secure cookies; hashed IDs at rest; revocable; step-up for sensitive actions                                                         |
+| CSRF                              | SameSite=Lax + Origin check                                                                                                                     |
+| XSS                               | Markdown rendered through the editor's schema (never as raw HTML); strict CSP (`script-src 'self'`); user files never served inline as HTML/SVG |
+| Leaked agent token                | Scoped, project-restricted, expirable, revocable; last-used IP visible; soft deletes only                                                       |
+| Over-privileged agent             | `read` / `read-write` / `read-write-delete` scopes enforced in core                                                                             |
+| SSRF via attachment URL fetch     | HTTPS only, private IP ranges blocked, size + time limits                                                                                       |
+| Open redirect                     | `next` param must be same-host                                                                                                                  |
+| Data loss                         | WAL + transactions; pre-migration snapshots; daily backups (v1.1); trash                                                                        |
 
 ---
 
@@ -577,22 +579,22 @@ Focused where bugs would hurt:
 - **MCP:** an in-process SDK `Client` against the server, testing every tool's happy path plus the key error messages agents rely on.
 - **Auth:** session sliding, step-up, CSRF/Origin, rate limits, the token scope matrix, forward_auth redirects.
 - **Editor:** golden-file Markdown round-trip tests (§6.5).
-- **E2E (Playwright, a handful):** runs the real built app at `/helm` with a throwaway data dir. Auth is covered today: CLI setup link → password → TOTP → recovery codes → passkey (Chromium **virtual authenticator** via CDP) → passkey sign-in → password + recovery code → used code rejected → signed-out redirect. Later: create project → quick-create ticket → drag on board → comment → attachment upload.
+- **E2E (Playwright, a handful):** runs the real built app at `/helm` with a throwaway data dir. Auth is covered today: CLI setup link → password → TOTP → recovery codes → passkey (Chromium **virtual authenticator** via CDP) → passkey sign-in → password + recovery code → used code rejected → signed-out redirect. Also covered: projects, quick create, board drag, peek, palette, list bulk edits, attachments and epics; the agent flow (create a token in Settings → real MCP client works a ticket → revoke); the `/` and `@` editor menus, chips and highlighting; list virtualization with 400 tickets; the PWA manifest and icons; and mobile layouts.
 - CI: GitHub Actions running typecheck, lint, tests, and the Docker build; tagged releases publish the image to GHCR.
 
 ---
 
 ## 17. Build Plan
 
-| Phase                   | Scope                                                                                                           | Exit criteria                                                                           |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| **0. Foundations** ✅   | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)                           |
-| **1. Auth** ✅          | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending) |
-| **2. Core domain** ✅   | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                   |
-| **3. UI** ✅            | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                   |
-| **4. MCP + tokens** ✅  | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                         |
-| **5. Polish & ship v1** | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Deployed on the VPS                                                                     |
-| **v1.1**                | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                                         |
+| Phase                                       | Scope                                                                                                           | Exit criteria                                                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **0. Foundations** ✅                       | Scaffold, config, DB + migrations, Hono with base path, SPA serving, design tokens, **editor round-trip spike** | `docker compose up` serves an empty app at `/helm` (verified)                            |
+| **1. Auth** ✅                              | Setup flow, password + TOTP, passkeys, sessions, recovery codes, step-up, forward_auth                          | Can log in on laptop + phone; stays logged in (E2E verified; real-device check pending)  |
+| **2. Core domain** ✅                       | Projects, epics, tickets, comments, relations, links, activity, trash, FTS, core tests                          | Core test suite green                                                                    |
+| **3. UI** ✅                                | App shell, Cmd+K + command registry, List, Board, Ticket peek/page, editor, Focus, Epic page, settings          | Daily-usable by Colby                                                                    |
+| **4. MCP + tokens** ✅                      | Token management UI, MCP server, all tools, work loop, attachments, signed URLs                                 | Claude Code can break down an epic and work a ticket end-to-end                          |
+| **5. Polish & ship v1** ✅ (deploy pending) | Mobile/PWA, empty states, performance budget, Playwright E2E, README, Caddy docs, GHCR publish                  | Built and verified locally (incl. the Docker image); deployment to be planned separately |
+| **v1.1**                                    | SSE live updates, nightly backups + export/import, trusted-header auth mode, labels (maybe)                     |                                                                                          |
 
 ---
 

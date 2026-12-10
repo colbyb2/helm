@@ -8,11 +8,7 @@
  *      normalization), for the constructs agents commonly produce.
  */
 import { Editor } from '@tiptap/core';
-import { Markdown } from '@tiptap/markdown';
-import StarterKit from '@tiptap/starter-kit';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
-import { TableKit } from '@tiptap/extension-table';
-import Image from '@tiptap/extension-image';
+import { schemaExtensions } from '../../src/web/components/editor/extensions.tsx';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const editors: Editor[] = [];
@@ -20,14 +16,8 @@ afterEach(() => editors.splice(0).forEach((e) => e.destroy()));
 
 function roundTrip(md: string): string {
   const editor = new Editor({
-    extensions: [
-      StarterKit,
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      TableKit,
-      Image,
-      Markdown,
-    ],
+    // Exactly the editor's schema, so this tests what users and agents get.
+    extensions: schemaExtensions(),
     content: md,
     contentType: 'markdown',
   });
@@ -44,6 +34,8 @@ const GOLDEN: Record<string, string> = {
   tasks: '- [ ] todo item\n- [x] done item',
   link: 'See [the PR](https://github.com/example/repo/pull/42) for details.',
   codeBlock: '```ts\nconst x: number = 1;\nconsole.log(x);\n```',
+  codeBlockPlain: '```\nno language here\n```',
+  codeBlockUnknown: '```brainfuck\n++[>+<-]\n```',
   quote: '> A quoted line\n> continues here.',
   image: '![screenshot](attachment:0193a1b2-0000-7000-8000-000000000001)',
   table: '| Field | Value |\n| --- | --- |\n| status | done |\n| priority | high |',

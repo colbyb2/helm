@@ -73,6 +73,7 @@ export function ApiTokensSection() {
 
   return (
     <Section
+      id="api-tokens"
       title="API tokens"
       description={
         <>

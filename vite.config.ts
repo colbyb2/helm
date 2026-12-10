@@ -40,6 +40,7 @@ export default defineConfig({
       '/mcp': SERVER,
       '/files': SERVER,
       '/healthz': SERVER,
+      '/manifest.webmanifest': SERVER,
     },
   },
 });

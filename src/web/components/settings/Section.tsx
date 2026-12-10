@@ -9,18 +9,20 @@ export function reportError(err: unknown) {
 }
 
 export function Section({
+  id,
   title,
   description,
   action,
   children,
 }: {
+  id?: string;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <section>
+    <section id={id} className="scroll-mt-16">
       <div className="flex items-end justify-between gap-4 border-b border-rigging pb-3">
         <div>
           <h2 className="font-medium">{title}</h2>

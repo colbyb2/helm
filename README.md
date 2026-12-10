@@ -2,12 +2,16 @@
 
 A fast, minimal, self-hosted project manager with a built-in MCP server, so your AI agents can manage projects and work tickets alongside you.
 
-- **No learning curve.** Projects, optional epics, and tickets with a fixed, sensible workflow. Nothing to configure.
-- **Feels instant.** Optimistic updates, keyboard shortcuts, and a ⌘K command palette.
-- **Agent-native.** Agents connect over MCP with named, scoped API tokens, and every change they make is attributed in the activity history.
+- **No learning curve.** Projects, optional epics, and tickets with a fixed, sensible workflow (Backlog → Todo → In Progress → In Review → Done). Nothing to configure.
+- **Feels instant.** Optimistic updates with undo, keyboard shortcuts for everything (`?` lists them), and a ⌘K command palette.
+- **Board, list and Focus views.** Drag tickets between columns, bulk-edit lists, and start each day from Focus: what's in progress, what's waiting on you, and what's due.
+- **Rich Markdown.** Descriptions and comments use a block editor (`/` for blocks, `@` to link a ticket, pasted images become attachments) that saves plain Markdown, which agents read and write as-is.
+- **Agent-native.** Agents connect over MCP with named, scoped API tokens. They can plan work, then claim, update and hand back tickets for your review. Every change they make is attributed in the activity feed.
+- **Secure by default.** Passkeys or password with an authenticator code, recovery codes, step-up for sensitive actions, and nothing reachable without signing in.
+- **Works on your phone.** Responsive, and installable as an app (Add to Home Screen).
 - **Yours.** One Docker container and one data folder. SQLite and local files, no external services.
 
-> **Status:** early development. See [docs/PRD.md](docs/PRD.md) and [docs/TECH_SPEC.md](docs/TECH_SPEC.md) for the plan.
+> **Status:** v1 feature-complete. See [docs/PRD.md](docs/PRD.md) and [docs/TECH_SPEC.md](docs/TECH_SPEC.md) for the design.
 
 ## Self-hosting
 
@@ -22,6 +26,20 @@ docker compose up -d
 ```
 
 Point your reverse proxy at `127.0.0.1:3100` without stripping the path prefix. See [Caddyfile.example](Caddyfile.example).
+
+On first start, Helm prints a one-time setup link in its logs (`docker compose logs helm`), or you can ask for one with `docker compose exec helm helm setup`. Open it to choose a password, link an authenticator app, and save your recovery codes. You can add a passkey afterwards in Settings.
+
+### Upgrading
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Database migrations run automatically at startup. A snapshot is saved to `data/backups/` first.
+
+### Protecting other apps with Helm's login
+
+Helm can act as the login for other tools on the same host. Set `HELM_COOKIE_PATH=/`, then put Caddy's `forward_auth` in front of the other app. Signed-out visitors are sent to Helm's login and then back to where they were going. See the commented section of [Caddyfile.example](Caddyfile.example).
 
 ### Configuration
 
@@ -50,6 +68,10 @@ Other MCP clients (T3 Code, Cursor, custom bots) use the same endpoint, `<HELM_P
 
 Revoke a token in Settings, or from the server with `docker compose exec helm helm tokens revoke <id>` (`helm tokens` lists them).
 
+### Installing on your phone
+
+Open Helm in Safari (iOS) or Chrome (Android), then choose **Share → Add to Home Screen** or **Install app**. It opens full screen, like a native app.
+
 ### Backups
 
 Everything lives in the data folder. For a consistent database snapshot at any time:
@@ -68,6 +90,7 @@ Requires Node 24 (`nvm use`) and pnpm (`corepack enable`).
 pnpm install
 pnpm dev        # API on :3100 + Vite on :5173, open http://localhost:5173
 pnpm test       # unit + integration tests
+pnpm test:e2e   # Playwright end-to-end tests against a real build
 pnpm typecheck
 pnpm build      # build the web UI into dist/web
 pnpm start      # serve the built UI + API (set HELM_PUBLIC_URL)

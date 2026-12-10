@@ -150,6 +150,36 @@ export function createApp(deps: AppDeps) {
     helm.all(ns, (c) => c.json({ error: 'not_found', message: 'Not found.' }, 404));
   }
 
+  // PWA manifest: built per request so start_url/scope follow the base path.
+  helm.get('/manifest.webmanifest', (c) => {
+    const icon = (file: string, size: number, purpose?: string) => ({
+      src: `${base}/icons/${file}`,
+      sizes: `${size}x${size}`,
+      type: 'image/png',
+      ...(purpose ? { purpose } : {}),
+    });
+    return c.body(
+      JSON.stringify({
+        name: 'Helm',
+        short_name: 'Helm',
+        description: 'Projects and tickets, for you and your agents.',
+        id: `${base}/`,
+        start_url: `${base}/`,
+        scope: `${base}/`,
+        display: 'standalone',
+        background_color: '#0f1318',
+        theme_color: '#161b22',
+        icons: [
+          icon('icon-192.png', 192),
+          icon('icon-512.png', 512),
+          icon('icon-maskable-512.png', 512, 'maskable'),
+        ],
+      }),
+      200,
+      { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=3600' },
+    );
+  });
+
   helm.get('/*', (c) => {
     const rel = c.req.path.slice(base.length).replace(/^\/+/, '');
     return spa.handle(c, rel);

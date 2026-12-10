@@ -538,7 +538,8 @@ function Description({ t }: { t: TicketDetail }) {
       <MarkdownEditor
         key={t.id}
         value={t.descriptionMd}
-        placeholder="Add a description… (Markdown works: # heading, - list, [ ] task, ``` code)"
+        label="Description"
+        placeholder="Add a description… Type / for blocks, @ to link a ticket. Markdown works too."
         onUploadFiles={(files) => uploadAll(t.key, files)}
         onChange={(md) => {
           pending.current = md;
@@ -1102,7 +1103,8 @@ function CommentComposer({ t }: { t: TicketDetail }) {
       <MarkdownEditor
         key={round}
         value=""
-        placeholder="Leave a comment…"
+        label="Comment"
+        placeholder="Leave a comment… (@ links a ticket)"
         onChange={setBody}
         onSubmit={() => void submit()}
         onUploadFiles={(files) => uploadAll(t.key, files)}

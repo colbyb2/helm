@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Bot, Check, ChevronDown } from 'lucide-react';
 import type { ActivityItem } from '@shared/types';
 import { PageHeader } from '@/components/PageHeader';
@@ -91,9 +91,13 @@ function ActivityPage() {
             <p className="font-medium">No agent activity yet</p>
             <p className="mt-1.5 text-fog">
               When Claude Code or another agent works on tickets through Helm’s MCP server, every
-              change it makes shows up here, newest first. Agents connect with an API token
-              (Settings → API tokens, coming next).
+              change it makes shows up here, newest first.
             </p>
+            <Button asChild className="mt-5">
+              <Link to="/settings" hash="api-tokens">
+                Connect an agent
+              </Link>
+            </Button>
           </div>
         ) : (
           days.map(([label, items]) => (
