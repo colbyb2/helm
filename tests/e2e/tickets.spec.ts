@@ -198,6 +198,23 @@ test('epics: create, assign, progress', async ({ page }) => {
   await expect(page.getByText('1 of 1 done')).toBeVisible();
   await shot(page, 'p3-08-epic');
 
+  // A long description starts folded to one line; the choice is remembered
+  const epicId = page.url().split('/e/')[1]!.split('?')[0]!;
+  const long = ['Goal: ship the launch.', ...Array.from({ length: 12 }, (_, i) => `- Step ${i}`)];
+  await page.request.patch(`/helm/api/epics/${epicId}`, {
+    data: { descriptionMd: long.join('\n') },
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Goal: ship the launch.' })).toBeVisible();
+  await expect(page.getByText('Step 11')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show description' }).click();
+  await expect(page.getByText('Step 11')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Step 11')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide description' }).click();
+  await expect(page.getByText('Step 11')).toHaveCount(0);
+  await shot(page, 'p3-08c-epic-folded');
+
   // Lifecycle: complete → archive → find it on the Overview → restore
   const sidebar = page.getByRole('navigation', { name: 'Projects' });
   await expect(sidebar.getByRole('link', { name: /Launch/ })).toBeVisible();

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Archive, ArchiveRestore, CircleCheck, RotateCcw } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronRight, CircleCheck, RotateCcw } from 'lucide-react';
 import { MarkdownEditor } from '@/components/editor';
 import { PageHeader } from '@/components/PageHeader';
 import { ColorDot, colorVar } from '@/components/tickets/atoms';
@@ -30,6 +30,7 @@ function EpicPage() {
   const navigate = Route.useNavigate();
   const project = useProject(key);
   const epic = useEpic(epicId);
+  const [folded, setFolded] = useFolded(epicId, epic?.descriptionMd ?? '');
   const update = useCallback(
     (patch: Partial<ViewSearch>) =>
       void navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true }),
@@ -92,6 +93,22 @@ function EpicPage() {
       <EpicStateBanner epic={epic} />
       <div className="border-b border-rigging px-5 py-4">
         <div className="flex items-center gap-3">
+          {epic.descriptionMd && (
+            <button
+              type="button"
+              onClick={() => setFolded(!folded)}
+              aria-expanded={!folded}
+              aria-controls="epic-description"
+              aria-label={folded ? 'Show description' : 'Hide description'}
+              title={folded ? 'Show description' : 'Hide description'}
+              className="-ml-1.5 grid size-6 shrink-0 place-items-center rounded text-mist hover:bg-deck hover:text-chart"
+            >
+              <ChevronRight
+                size={15}
+                className={cn('transition-transform', !folded && 'rotate-90')}
+              />
+            </button>
+          )}
           <div
             className="h-1.5 max-w-64 flex-1 overflow-hidden rounded-full bg-deck"
             role="progressbar"
@@ -121,7 +138,19 @@ function EpicPage() {
               </Button>
             )}
         </div>
-        <EpicDescription epic={epic} />
+        {epic.descriptionMd && folded ? (
+          <button
+            type="button"
+            onClick={() => setFolded(false)}
+            className="mt-2 block w-full max-w-3xl truncate text-left text-sm text-fog hover:text-chart"
+          >
+            {previewLine(epic.descriptionMd)}
+          </button>
+        ) : (
+          <div id="epic-description">
+            <EpicDescription epic={epic} />
+          </div>
+        )}
       </div>
       <div className="min-h-0 flex-1">
         {/* Epics default to the list: they're usually reviewed, not worked column by column. */}
@@ -214,4 +243,41 @@ function EpicStateBanner({ epic }: { epic: Epic }) {
       </Button>
     </div>
   );
+}
+
+/** Long descriptions start folded; an explicit choice is remembered per epic. */
+function useFolded(epicId: string, description: string): [boolean, (v: boolean) => void] {
+  const storageKey = `helm:epic-folded:${epicId}`;
+  const readChoice = () => {
+    try {
+      const v = localStorage.getItem(storageKey);
+      return v === null ? null : v === '1';
+    } catch {
+      return null; // Storage unavailable: use the default.
+    }
+  };
+  const [choice, setChoice] = useState<boolean | null>(readChoice);
+  useEffect(() => setChoice(readChoice()), [epicId]);
+  const set = (v: boolean) => {
+    setChoice(v);
+    try {
+      localStorage.setItem(storageKey, v ? '1' : '0');
+    } catch {
+      // Not remembered; fine.
+    }
+  };
+  const long = description.length > 400 || description.split('\n').length > 8;
+  return [choice ?? long, set];
+}
+
+/** The description's first meaningful line, without Markdown punctuation. */
+function previewLine(md: string): string {
+  const line = md
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l && !/^(```|---|\|)/.test(l));
+  return (line ?? '')
+    .replace(/^(#{1,6}\s+|[-*+]\s+|>\s*|\d+\.\s+)/, '')
+    .replace(/[*_`~]+/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
 }
